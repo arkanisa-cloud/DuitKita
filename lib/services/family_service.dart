@@ -1,0 +1,195 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:uuid/uuid.dart';
+import '../core/constants.dart';
+import '../core/exceptions.dart';
+import '../core/enums.dart';
+import '../models/family_model.dart';
+import '../models/member_model.dart';
+
+/// Service untuk Family lifecycle:
+/// - Join family via invite code (Atomic Transaction)
+/// - Read family data
+class FamilyService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final Uuid _uuid = const Uuid();
+
+  // ─── Referensi ───────────────────────────────────
+  DocumentReference _familyDoc(String familyId) =>
+      _firestore.collection(FirestorePaths.families).doc(familyId);
+
+  CollectionReference _membersCol(String familyId) =>
+      _familyDoc(familyId).collection(FirestorePaths.members);
+
+  CollectionReference _invitesCol(String familyId) =>
+      _familyDoc(familyId).collection(FirestorePaths.invites);
+
+  // ─── Helper ──────────────────────────────────────
+  String _getRequiredUid() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      throw const AuthException('User belum login.');
+    }
+    return uid;
+  }
+
+  // ─── Join Family ─────────────────────────────────
+  /// Join family via invite code using Firestore Transaction.
+  ///
+  /// Flow:
+  /// 1. Parse rawInviteInput
+  /// 2. Check user familyId (!= null)
+  /// 3. Run Transaction:
+  ///    - Read invite doc
+  ///    - Validate (exists, familyId match, !used, !expired)
+  ///    - Update invite (isUsed: true)
+  ///    - Create member doc (ServerTimestamp)
+  ///    - Update user doc (merge: true, role: MemberRole/UserRole)
+  Future<void> joinFamily({
+    required String rawInviteInput,
+    required String name,
+  }) async {
+    final uid = _getRequiredUid();
+
+    // Step 1: Parse invite string
+    final parts = rawInviteInput.split(':');
+    if (parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty) {
+      throw const InvalidInviteFormatException();
+    }
+    final familyId = parts[0];
+    final code = parts[1];
+
+    // Step 2: Cek user belum punya family
+    final userDocSnapshot = await _firestore
+        .collection(FirestorePaths.users)
+        .doc(uid)
+        .get();
+
+    if (userDocSnapshot.exists) {
+      final userData = userDocSnapshot.data();
+      if (userData != null && userData['familyId'] != null) {
+        throw const AlreadyInFamilyException();
+      }
+    }
+
+    // Step 3: Transaction
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final inviteRef = _invitesCol(familyId).doc(code);
+        final inviteDoc = await transaction.get(inviteRef);
+
+        // Validation inside transaction
+        if (!inviteDoc.exists) {
+          throw const InviteNotFoundException();
+        }
+
+        final inviteData = inviteDoc.data() as Map<String, dynamic>;
+
+        // Defensive checks
+        if (inviteData['familyId'] != familyId) {
+          throw const InviteNotFoundException();
+        }
+
+        if (inviteData['isUsed'] == true) {
+          throw const InviteAlreadyUsedException();
+        }
+
+        final expiredAt = (inviteData['expiredAt'] as Timestamp).toDate();
+        if (DateTime.now().isAfter(expiredAt)) {
+          throw const InviteExpiredException();
+        }
+
+        // Parse role from invite
+        final roleString = inviteData['role'] as String? ?? 'sibling';
+        final memberRole = MemberRole.values.firstWhere(
+          (e) => e.name == roleString,
+          orElse: () => MemberRole.sibling,
+        );
+
+        final userRole = memberRole == MemberRole.parent
+            ? UserRole.parent
+            : UserRole.sibling;
+
+        final memberId = _uuid.v4();
+
+        // 1. Mark invite as used
+        transaction.update(inviteRef, {'isUsed': true});
+
+        // 2. Create member doc
+        final memberRef = _membersCol(familyId).doc(memberId);
+        transaction.set(memberRef, {
+          'name': name,
+          'role': memberRole.name,
+          'color': memberRole == MemberRole.parent
+              ? DefaultColors.parent
+              : DefaultColors.sibling,
+          'isActive': true,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        // 3. Update users/{uid} (Merge = true)
+        final userRef =
+            _firestore.collection(FirestorePaths.users).doc(uid);
+        transaction.set(
+          userRef,
+          {
+            'familyId': familyId,
+            'memberId': memberId,
+            'role': userRole.name,
+          },
+          SetOptions(merge: true),
+        );
+      });
+    } on AppException {
+      rethrow; // Re-throw custom exceptions
+    } catch (e) {
+      throw AppException('Gagal bergabung ke keluarga: $e');
+    }
+  }
+
+  // ─── Read Family ─────────────────────────────────
+  Future<FamilyModel?> getFamily(String familyId) async {
+    try {
+      final doc = await _familyDoc(familyId).get();
+      if (!doc.exists) return null;
+      return FamilyModel.fromFirestore(doc);
+    } on FirebaseException catch (e) {
+      throw AppException('Gagal mengambil data keluarga: ${e.message}');
+    }
+  }
+
+  Stream<FamilyModel?> watchFamily(String familyId) {
+    return _familyDoc(familyId).snapshots().map((doc) {
+      if (!doc.exists) return null;
+      return FamilyModel.fromFirestore(doc);
+    });
+  }
+
+  Stream<List<MemberModel>> watchMembers(String familyId) {
+    return _membersCol(familyId)
+        .where('isActive', isEqualTo: true)
+        .orderBy('createdAt')
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => MemberModel.fromFirestore(doc))
+            .toList());
+  }
+
+  // ─── Update Family (Explicit) ────────────────────
+  /// Update nama keluarga.
+  Future<void> updateFamilyName(
+    String familyId,
+    String newName,
+  ) async {
+    if (newName.trim().isEmpty) {
+      throw const AppException('Nama keluarga tidak boleh kosong.');
+    }
+
+    try {
+      await _familyDoc(familyId).update({'name': newName.trim()});
+    } on FirebaseException catch (e) {
+      throw AppException('Gagal update nama keluarga: ${e.message}');
+    }
+  }
+}

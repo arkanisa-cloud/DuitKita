@@ -1,0 +1,49 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/enums.dart';
+
+class MemberModel {
+  final String id;
+  final String name;
+  final MemberRole role; // 'parent' | 'sibling' | 'child'
+  final String color; // '#HEX'
+  final bool isActive;
+  final DateTime? createdAt; // Nullable, handled by serverTimestamp
+
+  MemberModel({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.color,
+    this.isActive = true,
+    this.createdAt,
+  });
+
+  bool get isParent => role == MemberRole.parent;
+  bool get isSibling => role == MemberRole.sibling;
+  bool get isChild => role == MemberRole.child;
+
+  factory MemberModel.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>? ?? {};
+    return MemberModel(
+      id: doc.id,
+      name: data['name'] as String? ?? '',
+      role: MemberRole.values.firstWhere(
+        (e) => e.name == data['role'],
+        orElse: () => MemberRole.child,
+      ),
+      color: data['color'] as String? ?? '#4CAF50',
+      isActive: data['isActive'] as bool? ?? true,
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+    );
+  }
+
+  Map<String, dynamic> toFirestore() {
+    return {
+      'name': name,
+      'role': role.name,
+      'color': color,
+      'isActive': isActive,
+      // createdAt is handled by serverTimestamp in service layer
+    };
+  }
+}

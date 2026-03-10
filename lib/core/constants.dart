@@ -1,0 +1,31 @@
+/// Firestore collection path constants.
+class FirestorePaths {
+  FirestorePaths._();
+
+  static const String users = 'users';
+  static const String families = 'families';
+  static const String members = 'members';
+  static const String transactions = 'transactions';
+  static const String categories = 'categories';
+  static const String invites = 'invites';
+}
+
+/// Default member colors for new members.
+class DefaultColors {
+  DefaultColors._();
+
+  static const String parent = '#4CAF50';
+  static const String sibling = '#2196F3';
+  static const String child = '#FF9800';
+
+  static const List<String> palette = [
+    '#4CAF50', // Green
+    '#2196F3', // Blue
+    '#FF9800', // Orange
+    '#E91E63', // Pink
+    '#9C27B0', // Purple
+    '#00BCD4', // Cyan
+    '#FF5722', // Deep Orange
+    '#607D8B', // Blue Grey
+  ];
+}

@@ -1,0 +1,130 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helper Functions ───────────────────────────
+    function isLoggedIn() {
+      return request.auth != null;
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userFamilyId() {
+      return getUserDoc().familyId;
+    }
+
+    function userRole() {
+      return getUserDoc().role;
+    }
+
+    function userMemberId() {
+      return getUserDoc().memberId;
+    }
+
+    function isParent() {
+      return userRole() == 'parent';
+    }
+
+    function isSibling() {
+      return userRole() == 'sibling';
+    }
+
+    function isFamilyMember(familyId) {
+      return isLoggedIn() && userFamilyId() == familyId;
+    }
+
+    // Cek role member target
+    function getMemberRole(familyId, memberId) {
+      return get(/databases/$(database)/documents/families/$(familyId)/members/$(memberId)).data.role;
+    }
+
+    // Cek apakah forMemberId = milik sibling sendiri ATAU child
+    function siblingCanAccessTransaction(familyId, forMemberId) {
+      return forMemberId == userMemberId() || getMemberRole(familyId, forMemberId) == 'child';
+    }
+
+    // Cek user belum punya family (untuk join flow)
+    function hasNoFamily() {
+      let doc = getUserDoc();
+      return !('familyId' in doc) || doc.familyId == null;
+    }
+
+    // ─── users/{uid} ────────────────────────────────
+    match /users/{uid} {
+      allow read: if isLoggedIn() && request.auth.uid == uid;
+      allow create: if isLoggedIn() && request.auth.uid == uid;
+      allow update: if isLoggedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // ─── families/{familyId} ────────────────────────
+    match /families/{familyId} {
+      allow read: if isFamilyMember(familyId);
+      allow create: if isLoggedIn() && hasNoFamily();
+      allow update: if isFamilyMember(familyId) && isParent();
+      allow delete: if false;
+
+      // ─── members/{memberId} ───────────────────
+      match /members/{memberId} {
+        allow read: if isFamilyMember(familyId);
+
+        allow create: if isLoggedIn() && (
+          (isFamilyMember(familyId) && isParent()) ||
+          hasNoFamily()
+        );
+
+        allow update: if isFamilyMember(familyId) && isParent();
+        allow delete: if isFamilyMember(familyId) && isParent();
+      }
+
+      // ─── transactions/{transactionId} ─────────
+      match /transactions/{transactionId} {
+        allow read: if isFamilyMember(familyId);
+
+        allow create: if isFamilyMember(familyId) && (
+          isParent() ||
+          (isSibling() && siblingCanAccessTransaction(familyId, request.resource.data.forMemberId))
+        );
+
+        allow update: if isFamilyMember(familyId) && (
+          isParent() ||
+          (isSibling() && siblingCanAccessTransaction(familyId, resource.data.forMemberId))
+        );
+
+        allow delete: if isFamilyMember(familyId) && (
+          isParent() ||
+          (isSibling() && siblingCanAccessTransaction(familyId, resource.data.forMemberId))
+        );
+      }
+
+      // ─── categories/{categoryId} ──────────────
+      match /categories/{categoryId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId) && (isParent() || isSibling());
+        allow update: if isFamilyMember(familyId) && (isParent() || isSibling());
+        allow delete: if isFamilyMember(familyId) && (isParent() || isSibling());
+      }
+
+      // ─── invites/{code} ───────────────────────
+      match /invites/{code} {
+        allow read: if isLoggedIn();
+        allow create: if isFamilyMember(familyId) && isParent();
+        allow delete: if isFamilyMember(familyId) && isParent();
+
+        allow update: if isLoggedIn() && (
+          (isFamilyMember(familyId) && isParent()) ||
+          (
+            hasNoFamily()
+            && resource.data.isUsed == false
+            && request.resource.data.isUsed == true
+            && resource.data.expiredAt > request.time
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isUsed'])
+          )
+        );
+      }
+    }
+  }
+}

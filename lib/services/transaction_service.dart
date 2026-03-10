@@ -1,0 +1,164 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../core/constants.dart';
+import '../core/exceptions.dart';
+import '../core/enums.dart';
+import '../models/transaction_model.dart';
+
+/// Service untuk CRUD transaksi.
+/// Access control di-enforce oleh Firestore Security Rules.
+/// createdBy selalu diambil dari FirebaseAuth.instance.currentUser.
+class TransactionService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  CollectionReference _transactionsCol(String familyId) => _firestore
+      .collection(FirestorePaths.families)
+      .doc(familyId)
+      .collection(FirestorePaths.transactions);
+
+  /// Field yang boleh di-update (client-side guard).
+  static const _allowedUpdateFields = {
+    'title',
+    'amount',
+    'type',
+    'categoryId',
+    'note',
+    'date',
+  };
+
+  String _getRequiredUid() {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      throw const AuthException('User belum login.');
+    }
+    return uid;
+  }
+
+  // ─── Create ──────────────────────────────────────
+  /// Tambah transaksi baru.
+  /// createdBy otomatis dari currentUser.uid — tidak bisa di-override.
+  Future<void> createTransaction({
+    required String familyId,
+    required String title,
+    required double amount,
+    required TransactionType type,
+    required String categoryId,
+    required String forMemberId,
+    required DateTime date,
+    String? note,
+  }) async {
+    final uid = _getRequiredUid();
+
+    if (amount <= 0) {
+      throw const TransactionException('Jumlah transaksi harus lebih dari 0.');
+    }
+
+    try {
+      final ref = _transactionsCol(familyId).doc();
+      await ref.set({
+        'title': title,
+        'amount': amount,
+        'type': type.name, // Enum name
+        'categoryId': categoryId,
+        'forMemberId': forMemberId,
+        'createdBy': uid,
+        'date': Timestamp.fromDate(date), // Date as Timestamp
+        'note': note ?? '',
+        'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
+      });
+    } on FirebaseException catch (e) {
+      throw TransactionException(
+          'Gagal menambah transaksi: ${e.message}');
+    }
+  }
+
+  // ─── Update ──────────────────────────────────────
+  /// Update transaksi dengan client-side guard:
+  /// - createdBy TIDAK BOLEH diubah
+  /// - forMemberId TIDAK BOLEH diubah
+  /// - Hanya field yang diizinkan: title, amount, type, categoryId, note, date
+  Future<void> updateTransaction({
+    required String familyId,
+    required String transactionId,
+    required Map<String, dynamic> data,
+  }) async {
+    // Client-side guard: strip field yang tidak boleh diubah
+    final sanitizedData = <String, dynamic>{};
+    for (final entry in data.entries) {
+      if (_allowedUpdateFields.contains(entry.key)) {
+        sanitizedData[entry.key] = entry.value;
+      }
+    }
+
+    if (sanitizedData.isEmpty) {
+      throw const TransactionException(
+          'Tidak ada field yang valid untuk di-update.');
+    }
+
+    // Sanitize Amount
+    if (sanitizedData.containsKey('amount')) {
+      final amount = (sanitizedData['amount'] as num).toDouble();
+      if (amount <= 0) {
+        throw const TransactionException(
+            'Jumlah transaksi harus lebih dari 0.');
+      }
+    }
+
+    // Sanitize Enum Type
+    if (sanitizedData.containsKey('type') &&
+        sanitizedData['type'] is TransactionType) {
+      sanitizedData['type'] = (sanitizedData['type'] as TransactionType).name;
+    }
+
+    // Sanitize Date
+    if (sanitizedData.containsKey('date') &&
+        sanitizedData['date'] is DateTime) {
+      sanitizedData['date'] = Timestamp.fromDate(sanitizedData['date']);
+    }
+
+    try {
+      await _transactionsCol(familyId)
+          .doc(transactionId)
+          .update(sanitizedData);
+    } on FirebaseException catch (e) {
+      throw TransactionException(
+          'Gagal update transaksi: ${e.message}');
+    }
+  }
+
+  // ─── Delete ──────────────────────────────────────
+  Future<void> deleteTransaction({
+    required String familyId,
+    required String transactionId,
+  }) async {
+    try {
+      await _transactionsCol(familyId).doc(transactionId).delete();
+    } on FirebaseException catch (e) {
+      throw TransactionException(
+          'Gagal menghapus transaksi: ${e.message}');
+    }
+  }
+
+  // ─── Watch ───────────────────────────────────────
+  Stream<List<TransactionModel>> watchTransactions(String familyId) {
+    return _transactionsCol(familyId)
+        .orderBy('date', descending: true)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => TransactionModel.fromFirestore(doc))
+            .toList());
+  }
+
+  Stream<List<TransactionModel>> watchTransactionsForMember(
+      String familyId, String memberId) {
+    return _transactionsCol(familyId)
+        .where('forMemberId', isEqualTo: memberId)
+        .orderBy('date', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => TransactionModel.fromFirestore(doc))
+            .toList());
+  }
+}

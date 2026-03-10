@@ -1,0 +1,148 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:uuid/uuid.dart';
+import '../core/constants.dart';
+import '../core/exceptions.dart';
+import '../core/enums.dart';
+
+/// Service untuk Firebase Authentication (Email & Password).
+/// Register flow menggunakan WriteBatch untuk atomic consistency.
+/// Semua FirebaseAuth error di-wrap ke AuthException.
+class AuthService {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final Uuid _uuid = const Uuid();
+
+  // ─── Auth State ──────────────────────────────────
+  User? get currentUser => _auth.currentUser;
+  String? get currentUid => _auth.currentUser?.uid;
+  bool get isLoggedIn => _auth.currentUser != null;
+
+  /// Helper untuk mendapatkan UID yang wajib ada.
+  /// Throws AuthException jika user belum login.
+  String getRequiredUid() {
+    final uid = currentUid;
+    if (uid == null) {
+      throw const AuthException('User belum login.');
+    }
+    return uid;
+  }
+
+  /// Stream perubahan auth state (login/logout).
+  Stream<User?> authStateChanges() => _auth.authStateChanges();
+
+  // ─── Register (Parent pertama) ───────────────────
+  /// Register user baru + buat family + member + user doc (atomic).
+  Future<UserCredential> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    UserCredential credential;
+
+    // Step 1: Create Firebase Auth account
+    try {
+      credential = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(mapAuthCodeToMessage(e.code));
+    } catch (e) {
+      throw AuthException('Gagal membuat akun: $e');
+    }
+
+    // Step 2: Atomic Firestore writes
+    try {
+      final uid = credential.user!.uid;
+      final batch = _firestore.batch();
+
+      // 2a. Buat family doc (autoId)
+      final familyRef =
+          _firestore.collection(FirestorePaths.families).doc();
+      batch.set(familyRef, {
+        'name': '$name\'s Family',
+        'createdBy': uid,
+        'isActive': true,
+        'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
+      });
+
+      // 2b. Buat member doc (parent)
+      final memberId = _uuid.v4();
+      final memberRef = familyRef
+          .collection(FirestorePaths.members)
+          .doc(memberId);
+      batch.set(memberRef, {
+        'name': name,
+        'role': MemberRole.parent.name, // Enum name
+        'color': DefaultColors.parent,
+        'isActive': true,
+        'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
+      });
+
+      // 2c. Buat user doc
+      final userRef =
+          _firestore.collection(FirestorePaths.users).doc(uid);
+      batch.set(userRef, {
+        'name': name,
+        'email': email,
+        'familyId': familyRef.id,
+        'role': UserRole.parent.name, // Enum name
+        'memberId': memberId,
+        'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
+      });
+
+      await batch.commit();
+    } catch (e) {
+      // Rollback: hapus Firebase Auth user agar tidak ada orphan account
+      try {
+        await credential.user!.delete();
+      } catch (_) {
+        // Best effort rollback
+      }
+      throw const AuthException(
+        'Gagal membuat data keluarga. Silakan coba lagi.',
+      );
+    }
+
+    return credential;
+  }
+
+  // ─── Login ───────────────────────────────────────
+  Future<UserCredential> login({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      return await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(mapAuthCodeToMessage(e.code));
+    } catch (e) {
+      throw AuthException('Gagal login: $e');
+    }
+  }
+
+  // ─── Logout ──────────────────────────────────────
+  Future<void> logout() async {
+    try {
+      await _auth.signOut();
+    } catch (e) {
+      throw AuthException('Gagal logout: $e');
+    }
+  }
+
+  // ─── User Doc Stream ────────────────────────────
+  Stream<Map<String, dynamic>?> userDocStream(String uid) {
+    return _firestore
+        .collection(FirestorePaths.users)
+        .doc(uid)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists) return null;
+      return {'uid': doc.id, ...doc.data()!};
+    });
+  }
+}
