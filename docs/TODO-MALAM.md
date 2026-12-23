@@ -108,7 +108,7 @@ meng-undo transaksi keluarga uji tanpa error.
 - [ ] Saldo awal per anggota saat anggota dibuat/diubah, dicatat sebagai
       titik mulai, bukan pemasukan bulan itu.
 - [ ] Dashboard baru: saldo besar = total saldo keluarga, card saldo
-      Papa/Mama/Arkan/Adek dengan warna masing-masing, ringkasan bulan
+      Papa/Mama/Kakak/Adek dengan warna masing-masing, ringkasan bulan
       ini, transaksi terakhir.
 - [ ] Halaman anggota dari card: saldo besar anggota itu, ringkasan per
       bulan, transaksi terakhirnya.
@@ -136,7 +136,7 @@ dan grafik terbaca jelas di layar HP.
 - [ ] Navigasi bawah 4 tab (Dashboard, Transaksi, Laporan, Keluarga)
       dengan tombol tambah besar selalu terlihat.
 - [ ] Tema biru seperti BRI dari dasar `#1565C0`, nama panggilan
-      Papa/Mama/Arkan/Adek, warna anggota konsisten di semua layar.
+      Papa/Mama/Kakak/Adek, warna anggota konsisten di semua layar.
 - [ ] Huruf dan target sentuh besar, bahasa Indonesia sederhana,
       keadaan kosong yang ramah dengan tombol aksi.
 - [ ] Catat offline wajib jalan: transaksi tersimpan lokal, tanda
