@@ -13,6 +13,18 @@ Di luar itu Nuri memutuskan sendiri sesuai spesifikasi yang sudah disepakati.
 Versi 1 = sistem keuangan saja sampai benar-benar dipakai keluarga.
 WhatsApp/bot, transaksi berulang, dan anggaran adalah fase berikutnya.
 
+Cara kerja wajib (keputusan Arkan 23 Desember 2026):
+- Menulis kode selalu memakai ponytail: perubahan terkecil yang lengkap,
+  pakai pola dan dependency yang sudah ada, tidak menambah abstraksi atau
+  fitur yang tidak diminta, logika non-trivial meninggalkan test kecil.
+- Membuat UI/UX selalu memakai antislop mode during (inti + ui + human +
+  layoutmobile + copywriting sesuai kebutuhan): desain sederhana, rapi,
+  tapi menarik dan berkarakter, tidak polosan dan tidak generik AI.
+- UX pengguna adalah prioritas utama karena yang memakai bukan hanya
+  Arkan, melainkan Papa, Mama, dan Adek: huruf dan tombol besar, kontras
+  cukup, bahasa sederhana, alur mencatat secepat mungkin, keadaan
+  kosong/error yang jelas dan menenangkan.
+
 Aturan tetap tiap malam:
 - Push hanya ke `dev-nuri`, tidak pernah ke `main` tanpa persetujuan Arkan.
 - Tidak deploy, tidak menghubungi keluarga, tidak memakai nomor/gateway
@@ -21,8 +33,13 @@ Aturan tetap tiap malam:
   yang belum, pilihan lanjut/revisi/stop.
 - Pengujian data memakai keluarga uji terpisah di proyek Firebase yang sama.
 
-## Malam 1 — Fondasi dan mesin verifikasi (23 Des 2026)
+## Malam 1 — Audit, refactor fondasi, dan mesin verifikasi (23 Des 2026)
 
+- [ ] Audit kode lama dan refactor fondasi: naikkan dependency Flutter/
+      Firebase/Riverpod yang sudah tua secara hati-hati, nominal uang jadi
+      bilangan bulat rupiah (bukan double), pecah file layar yang terlalu
+      besar, hapus error yang ditelan diam-diam. Lanjut project Flutter ini,
+      tidak buat ulang dari nol (keputusan Arkan 23 Desember 2026).
 - [ ] Kategori bawaan sistem dibuat otomatis saat keluarga dibuat:
       pengeluaran Belanja dapur, Makan & jajan, Transport, Sekolah,
       Tagihan, Kesehatan, Lainnya; pemasukan Gaji, Uang saku, Pemberian,
