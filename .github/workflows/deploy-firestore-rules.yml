@@ -45,13 +45,14 @@ jobs:
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          token_format: access_token
 
       - name: Cek secret dan izin rules (tanpa mengubah apa pun)
         if: inputs.mode != 'deploy'
         env:
-          TOKEN: ${{ steps.auth.outputs.access_token }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
         run: |
+          gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet
+          TOKEN=$(gcloud auth print-access-token)
           status=$(curl -s -o /tmp/rulesets.json -w '%{http_code}' \
             -H "Authorization: Bearer $TOKEN" \
             "https://firebaserules.googleapis.com/v1/projects/flutter-firebase-app-cd11b/rulesets?pageSize=1")
