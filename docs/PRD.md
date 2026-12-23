@@ -1,0 +1,82 @@
+# PRD — DuitKita Versi 1
+
+Keputusan produk disepakati Arkan pada 23 Desember 2026. Dokumen ini adalah
+sumber kebenaran kebutuhan produk; perubahan keputusan dicatat di sini.
+
+## 1. Tujuan
+
+Aplikasi pencatatan keuangan keluarga untuk Papa, Mama, Arkan, dan Adek
+(kelas 4 SD). Versi 1 menyelesaikan sistem keuangannya sampai jadi dan
+dipakai keluarga. Pencatatan lewat WhatsApp adalah fase 2.
+
+## 2. Pengguna dan Hak Akses
+
+| Aksi | Papa/Mama (`parent`) | Arkan (`sibling`) | Adek (`child`) |
+|---|---|---|---|
+| Lihat semua transaksi keluarga | Ya | Ya | Tidak login |
+| Catat untuk diri sendiri | Ya | Ya | Dicatat orang lain |
+| Catat untuk Adek | Ya | Ya | — |
+| Catat untuk anggota dewasa lain | Ya | Tidak | — |
+| Ubah/hapus transaksi | Semua | Milik sendiri + Adek | — |
+| Kelola anggota & kode undangan | Ya | Tidak | — |
+| Kelola kategori | Ya | Ya | — |
+
+Tidak ada konsep transaksi pribadi. Nama anggota ditampilkan dengan
+panggilan: Papa, Mama, Arkan, Adek.
+
+## 3. Akun dan Keluarga
+
+- Register/login email + password (Firebase Auth).
+- Papa atau Mama membuat keluarga; Arkan gabung lewat kode undangan
+  sebagai `sibling`; profil Adek ditambahkan tanpa akun.
+- Kode undangan punya masa berlaku dan sekali pakai.
+- Saldo awal per anggota bersifat opsional, dicatat sebagai titik mulai
+  dan bukan pemasukan bulan itu.
+
+## 4. Transaksi
+
+Tiga jenis: pemasukan (`income`), pengeluaran (`expense`), transfer
+antaranggota (`transfer`). Transfer, misalnya uang saku Papa ke Adek,
+tidak dihitung sebagai pemasukan/pengeluaran keluarga agar total tidak
+dobel, tetapi saldo per anggota tetap berubah.
+
+Setiap transaksi mencatat pemilik (`forMemberId`) dan pencatat
+(`createdBy`) secara terpisah, judul, nominal rupiah, kategori, tanggal,
+catatan opsional, sumber dana opsional (Tunai/E-wallet/Bank), dan asal
+pencatatan. Transfer mencatat pengirim dan penerima, tanpa kategori.
+
+Aksi: tambah, lihat detail, ubah, hapus dengan konfirmasi. Riwayat
+lengkap mendukung cari kata dan filter anggota/kategori/jenis/tanggal.
+
+## 5. Kategori
+
+Dua lapis: kategori bawaan sistem dibuat otomatis saat keluarga dibuat,
+dan keluarga bisa menambah kategori custom bila belum ada di menu.
+
+- Pengeluaran: Belanja dapur, Makan & jajan, Transport, Sekolah,
+  Tagihan, Kesehatan, Lainnya.
+- Pemasukan: Gaji, Uang saku, Pemberian, Lainnya.
+
+Kategori yang sudah dipakai transaksi diarsipkan, bukan dihapus permanen,
+agar laporan lama tidak rusak.
+
+## 6. Ringkasan dan Laporan
+
+- Dashboard: total saldo keluarga dan card saldo per anggota.
+- Halaman anggota: saldo anggota dan ringkasan per bulan.
+- Laporan grafik per periode: pemasukan vs pengeluaran per anggota, pie
+  pengeluaran per kategori, pie pemasukan per kategori, daftar anggota
+  terurut pengeluaran terbesar.
+
+## 7. Kebutuhan Non-Fungsional
+
+- Catat offline wajib bisa; sinkron otomatis saat online, dengan tanda
+  "belum tersinkron" dan tanpa transaksi dobel.
+- Ramah Papa/Mama: huruf dan tombol besar, bahasa sederhana.
+- Ekspor CSV agar keluarga tidak terkunci di aplikasi.
+- Data terisolasi per keluarga lewat Firestore Rules.
+
+## 8. Di Luar Versi 1
+
+WhatsApp/bot (fase 2), transaksi berulang dan pengingat, anggaran per
+kategori, transaksi pribadi.
