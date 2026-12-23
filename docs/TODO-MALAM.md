@@ -1,0 +1,153 @@
+# DuitKita — To-Do Build Malam sampai Versi 1 Jadi
+
+Disusun 23 Desember 2026 atas permintaan Arkan: task per malam boleh besar,
+tidak harus kecil. Satu malam satu paket besar, selesai dalam satu commit
+rapi di branch `dev-nuri`, pagi Arkan pull, mencoba, lalu menjawab
+lanjut / revisi / stop. Tanpa konfirmasi pagi, malam berikutnya tidak
+lanjut ke paket baru.
+
+Versi 1 = sistem keuangan saja sampai benar-benar dipakai keluarga.
+WhatsApp/bot, transaksi berulang, dan anggaran adalah fase berikutnya.
+
+Aturan tetap tiap malam:
+- Push hanya ke `dev-nuri`, tidak pernah ke `main` tanpa persetujuan Arkan.
+- Tidak deploy, tidak menghubungi keluarga, tidak memakai nomor/gateway
+  WA asli, tidak mengeluarkan biaya, tidak menghapus data.
+- Laporan pagi jujur: yang berubah, cara mencoba, yang terverifikasi,
+  yang belum, pilihan lanjut/revisi/stop.
+- Pengujian data memakai keluarga uji terpisah di proyek Firebase yang sama.
+
+## Malam 1 — Fondasi dan mesin verifikasi (23 Des 2026)
+
+- [ ] Kategori bawaan sistem dibuat otomatis saat keluarga dibuat:
+      pengeluaran Belanja dapur, Makan & jajan, Transport, Sekolah,
+      Tagihan, Kesehatan, Lainnya; pemasukan Gaji, Uang saku, Pemberian,
+      Lainnya. Keluarga tetap bisa menambah kategori custom.
+- [ ] Kategori yang sudah dipakai transaksi diarsipkan, bukan dihapus
+      permanen, agar laporan lama tidak rusak.
+- [ ] Rapikan semua peringatan analisis yang tersisa.
+- [ ] Unit test logika inti: hitung saldo, ringkasan bulan, pengelompokan
+      kategori, format rupiah.
+- [ ] GitHub Actions CI: `flutter analyze` + `flutter test` otomatis tiap
+      push ke `dev-nuri`, supaya hasil malam terverifikasi mesin, bukan
+      hanya dibaca.
+- [ ] Workflow manual deploy Firestore Rules memakai secret
+      `FIREBASE_SERVICE_ACCOUNT` (hanya jalan saat dipicu, membuktikan
+      secret Firebase Arkan bekerja; deploy rules sungguhan menunggu
+      persetujuan Arkan).
+- [ ] `.gitignore` root yang benar agar file build/lokal tidak ikut commit.
+
+Selesai bila: CI hijau, kategori bawaan muncul di keluarga uji baru,
+Arkan pagi bisa membuat keluarga uji dan melihat kategorinya langsung ada.
+
+## Malam 2 — Transaksi lengkap (24 Des 2026)
+
+- [ ] Detail transaksi: ketuk transaksi membuka detail lengkap (pemilik,
+      pencatat, kategori, tanggal, catatan).
+- [ ] Ubah dan hapus transaksi dari detail, hapus dengan konfirmasi dan
+      undo sesaat.
+- [ ] Hak ubah/hapus di tampilan mengikuti rules: Papa/Mama semua,
+      Arkan hanya miliknya dan Adek; semua boleh melihat semua.
+- [ ] Riwayat lengkap di tab Transaksi: cari kata, filter anggota,
+      kategori, jenis, rentang tanggal, urut terbaru.
+- [ ] Form tambah/ubah baru: pilihan Masuk/Keluar besar, nominal format
+      ribuan otomatis, pemilik, grid kategori ikon, catatan singkat,
+      tanggal bawaan hari ini, placeholder pendek.
+
+Selesai bila: Arkan bisa mencatat, mencari, mengubah, menghapus, dan
+meng-undo transaksi keluarga uji tanpa error.
+
+## Malam 3 — Uang antar anggota dan dashboard (25 Des 2026)
+
+- [ ] Transfer antaranggota: pengirim, penerima, nominal, catatan;
+      tidak dihitung pemasukan/pengeluaran keluarga, saldo per anggota
+      berubah.
+- [ ] Sumber dana opsional Tunai/E-wallet/Bank di form, pilihan terakhir
+      menjadi bawaan berikutnya.
+- [ ] Saldo awal per anggota saat anggota dibuat/diubah, dicatat sebagai
+      titik mulai, bukan pemasukan bulan itu.
+- [ ] Dashboard baru: saldo besar = total saldo keluarga, card saldo
+      Papa/Mama/Arkan/Adek dengan warna masing-masing, ringkasan bulan
+      ini, transaksi terakhir.
+- [ ] Halaman anggota dari card: saldo besar anggota itu, ringkasan per
+      bulan, transaksi terakhirnya.
+
+Selesai bila: transfer Papa ke Adek mengubah saldo keduanya, total
+keluarga tetap, dan dashboard menunjukkan angka yang benar.
+
+## Malam 4 — Laporan (26 Des 2026)
+
+- [ ] Grafik pemasukan vs pengeluaran per anggota.
+- [ ] Pie pengeluaran per kategori dan pie pemasukan per kategori.
+- [ ] Daftar pengeluaran terbesar dan anggota terurut pengeluaran
+      terbesar.
+- [ ] Pilihan periode: bulan ini, bulan lalu, rentang bebas.
+- [ ] Ringkasan periode: total masuk, total keluar, sisa, rata-rata
+      pengeluaran harian, persentase tabungan, perbandingan dengan
+      periode sebelumnya.
+- [ ] Transfer tidak masuk hitungan laporan pemasukan/pengeluaran.
+
+Selesai bila: angka laporan cocok dengan data keluarga uji yang diketahui
+dan grafik terbaca jelas di layar HP.
+
+## Malam 5 — Tampilan ramah Papa/Mama dan offline (27 Des 2026)
+
+- [ ] Navigasi bawah 4 tab (Dashboard, Transaksi, Laporan, Keluarga)
+      dengan tombol tambah besar selalu terlihat.
+- [ ] Tema biru seperti BRI dari dasar `#1565C0`, nama panggilan
+      Papa/Mama/Arkan/Adek, warna anggota konsisten di semua layar.
+- [ ] Huruf dan target sentuh besar, bahasa Indonesia sederhana,
+      keadaan kosong yang ramah dengan tombol aksi.
+- [ ] Catat offline wajib jalan: transaksi tersimpan lokal, tanda
+      "belum tersinkron" jelas, sinkron otomatis saat online, tidak dobel.
+- [ ] Lupa password lewat email, ganti nama/warna anggota, pengaturan
+      akun di tab Keluarga.
+- [ ] Mode gelap mengikuti sistem tetap rapi di semua layar baru.
+
+Selesai bila: Arkan mencatat dalam mode pesawat, menyalakan internet,
+dan transaksi tersinkron sekali saja; tampilan terasa mudah untuk orang tua.
+
+## Malam 6 — Keamanan dan ekspor (28 Des 2026)
+
+- [ ] Firestore Rules diketatkan: isolasi per keluarga, hak per peran
+      sesuai matriks, kode undangan tidak bisa dibaca bebas semua user
+      login, masa berlaku pendek, sekali pakai.
+- [ ] Test rules otomatis di CI (emulator) membuktikan Arkan tidak bisa
+      mengubah transaksi Papa/Mama dan orang luar tidak bisa membaca
+      data keluarga.
+- [ ] Ekspor transaksi ke CSV per periode dari tab Keluarga.
+- [ ] Audit rahasia: tidak ada kunci/token di repo, konfigurasi Firebase
+      publik memang aman, secret hanya di GitHub Actions.
+- [ ] Siapkan deploy rules lewat workflow; eksekusi deploy menunggu
+      persetujuan Arkan pagi harinya karena langsung berlaku ke data asli.
+
+Selesai bila: test rules hijau, CSV terbuka benar, dan Arkan menyetujui
+atau menunda deploy rules dengan sadar.
+
+## Malam 7 — Rilis untuk keluarga (29 Des 2026)
+
+- [ ] APK rilis dibangun otomatis di GitHub Actions sebagai artifact
+      yang bisa Arkan unduh dan pasang di HP keluarga.
+- [ ] Ikon dan nama aplikasi final, versi 1.0.0.
+- [ ] Panduan singkat satu halaman untuk Papa/Mama: cara mencatat,
+      melihat saldo, dan apa yang dilakukan bila salah catat.
+- [ ] Checklist uji di HP keluarga: buat keluarga oleh Papa/Mama, Arkan
+      gabung kode undangan, profil Adek, saldo awal, catat untuk Adek,
+      transfer uang saku, lihat laporan.
+- [ ] Merge `dev-nuri` ke `main` dan tag `v1.0.0` hanya setelah
+      persetujuan Arkan.
+
+Selesai bila: aplikasi terpasang di HP Papa/Mama/Arkan dan keluarga
+mencatat transaksi asli pertama.
+
+## Malam 8 — Cadangan revisi (30 Des 2026, bila perlu)
+
+- [ ] Perbaiki temuan uji keluarga: yang membingungkan Papa/Mama,
+      angka yang janggal, layar yang lambat.
+- [ ] Rapikan dokumentasi sesuai keadaan akhir versi 1.
+- [ ] Susun rencana fase 2 WhatsApp untuk dibahas bersama Arkan
+      (parser, gateway, nomor, biaya) tanpa membangun apa pun dulu.
+
+Target: versi 1 dipakai keluarga sekitar 30 Desember 2026–3 Januari 2027,
+sebelum deadline GDGoC 6 Januari 2027. Revisi pagi bisa menggeser jadwal;
+yang tidak digeser adalah gerbang konfirmasi Arkan tiap pagi.
