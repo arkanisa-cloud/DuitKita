@@ -52,6 +52,14 @@ Aturan tetap tiap malam:
 - [ ] GitHub Actions CI: `flutter analyze` + `flutter test` otomatis tiap
       push ke `dev-nuri`, supaya hasil malam terverifikasi mesin, bukan
       hanya dibaca.
+- [ ] Jalur tes tanpa HP dan tanpa Android Studio (Arkan tidak pegang HP):
+      CI juga membangun APK debug dan menjalankannya di emulator Android
+      GitHub Actions untuk smoke test + screenshot layar utama sebagai
+      artifact laporan pagi; plus build Flutter Web sebagai artifact
+      pratinjau yang bisa Arkan buka di browser laptopnya untuk mencoba
+      alur dan tampilan secara interaktif (target web dan konfigurasi
+      Firebase web sudah ada di project). Tes HP asli hanya di malam rilis
+      bersama keluarga.
 - [ ] Workflow manual deploy Firestore Rules memakai secret
       `FIREBASE_SERVICE_ACCOUNT` (hanya jalan saat dipicu, membuktikan
       secret Firebase Arkan bekerja; deploy rules sungguhan menunggu
