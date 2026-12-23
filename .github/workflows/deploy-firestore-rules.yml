@@ -1,11 +1,18 @@
 name: Deploy Firestore Rules (manual)
 
-# Hanya jalan saat dipicu manual. Mode bawaan "cek" hanya membuktikan
-# secret FIREBASE_SERVICE_ACCOUNT bekerja, tanpa mengubah apa pun.
-# Deploy sungguhan hanya bila Arkan menyetujui dan memilih mode deploy
-# sambil mengetik DEPLOY.
+# Mode "cek" hanya membuktikan secret FIREBASE_SERVICE_ACCOUNT bekerja,
+# tanpa mengubah apa pun; ia jalan otomatis saat file ini atau
+# firestore.rules berubah di dev-nuri (workflow_dispatch baru bisa
+# dipicu setelah workflow ada di branch utama). Deploy sungguhan hanya
+# lewat pemicuan manual mode deploy sambil mengetik DEPLOY, setelah
+# Arkan menyetujui.
 
 on:
+  push:
+    branches: [dev-nuri]
+    paths:
+      - '.github/workflows/deploy-firestore-rules.yml'
+      - 'firestore.rules'
   workflow_dispatch:
     inputs:
       mode:
@@ -41,7 +48,7 @@ jobs:
           token_format: access_token
 
       - name: Cek secret dan izin rules (tanpa mengubah apa pun)
-        if: inputs.mode == 'cek'
+        if: inputs.mode != 'deploy'
         env:
           TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |

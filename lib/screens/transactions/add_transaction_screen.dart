@@ -244,8 +244,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               // 5. Member Picker
               membersAsync.when(
                 data: (members) {
-                  if (members.isEmpty)
+                  if (members.isEmpty) {
                     return const Text('Belum ada anggota keluarga');
+                  }
 
                   return DropdownButtonFormField<String>(
                     initialValue: _selectedMemberId,
