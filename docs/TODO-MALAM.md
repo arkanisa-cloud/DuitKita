@@ -2,9 +2,13 @@
 
 Disusun 23 Desember 2026 atas permintaan Arkan: task per malam boleh besar,
 tidak harus kecil. Satu malam satu paket besar, selesai dalam satu commit
-rapi di branch `dev-nuri`, pagi Arkan pull, mencoba, lalu menjawab
-lanjut / revisi / stop. Tanpa konfirmasi pagi, malam berikutnya tidak
-lanjut ke paket baru.
+rapi di branch `dev-nuri`. Arkan tidak perlu mengonfirmasi tiap paket:
+build jalan terus tiap malam sesuai daftar ini, laporan pagi tetap dikirim
+untuk ia baca kapan sempat. Konfirmasi Arkan hanya diminta untuk perubahan
+besar: arah tampilan utama, perubahan model data yang menyentuh data asli,
+deploy Firestore Rules, merge ke `main`, rilis APK ke keluarga, memulai
+fase WhatsApp, mengeluarkan biaya, atau keputusan produk yang ambigu.
+Di luar itu Nuri memutuskan sendiri sesuai spesifikasi yang sudah disepakati.
 
 Versi 1 = sistem keuangan saja sampai benar-benar dipakai keluarga.
 WhatsApp/bot, transaksi berulang, dan anggaran adalah fase berikutnya.
@@ -149,5 +153,4 @@ mencatat transaksi asli pertama.
       (parser, gateway, nomor, biaya) tanpa membangun apa pun dulu.
 
 Target: versi 1 dipakai keluarga sekitar 30 Desember 2026–3 Januari 2027,
-sebelum deadline GDGoC 6 Januari 2027. Revisi pagi bisa menggeser jadwal;
-yang tidak digeser adalah gerbang konfirmasi Arkan tiap pagi.
+sebelum deadline GDGoC 6 Januari 2027. Revisi dari Arkan bisa menggeser jadwal; tanpa revisi, build jalan terus tiap malam.
