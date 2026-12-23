@@ -25,6 +25,18 @@ Cara kerja wajib (keputusan Arkan 23 Desember 2026):
   cukup, bahasa sederhana, alur mencatat secepat mungkin, keadaan
   kosong/error yang jelas dan menenangkan.
 
+Gerbang kualitas sebelum laporan pagi (keputusan Arkan 23 Desember 2026):
+- Selalu test dan pastikan tidak error sebelum melapor: `flutter analyze`
+  bersih tanpa error/peringatan, seluruh test lulus, CI GitHub Actions
+  hijau termasuk build APK debug, smoke test emulator Android, dan build
+  Flutter Web. Screenshot emulator dilampirkan di laporan.
+- Kode harus sudah rapi saat dilaporkan: review diff sendiri dengan
+  ponytail-review (tidak ada kode berlebih, duplikasi, atau shortcut tanpa
+  catatan), dan untuk perubahan UI lewati Delivery Gate antislop.
+- Bila ada yang merah, perbaiki dulu malam itu juga. Bila benar-benar
+  terhalang, laporan pagi menyebutnya terus terang sebagai belum selesai,
+  tidak mengklaim beres, dan task-nya tidak dicentang.
+
 Aturan tetap tiap malam:
 - Push hanya ke `dev-nuri`, tidak pernah ke `main` tanpa persetujuan Arkan.
 - Tidak deploy, tidak menghubungi keluarga, tidak memakai nomor/gateway
