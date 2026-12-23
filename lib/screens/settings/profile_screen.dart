@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/enums.dart';
@@ -11,7 +11,12 @@ class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   /// Logic rename keluarga eksklusif untuk peran Parent
-  Future<void> _renameFamily(BuildContext context, WidgetRef ref, String familyId, String oldName) async {
+  Future<void> _renameFamily(
+    BuildContext context,
+    WidgetRef ref,
+    String familyId,
+    String oldName,
+  ) async {
     final nameController = TextEditingController(text: oldName);
 
     final String? newName = await showDialog<String>(
@@ -27,11 +32,14 @@ class ProfileScreen extends ConsumerWidget {
           autofocus: true,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
           ElevatedButton(
             onPressed: () {
               if (nameController.text.trim().isNotEmpty) {
-                 Navigator.pop(ctx, nameController.text.trim());
+                Navigator.pop(ctx, nameController.text.trim());
               }
             },
             child: const Text('Simpan'),
@@ -45,24 +53,32 @@ class ProfileScreen extends ConsumerWidget {
 
     if (newName != null && newName != oldName && context.mounted) {
       try {
-        await ref.read(familyServiceProvider).updateFamilyName(familyId, newName);
+        await ref
+            .read(familyServiceProvider)
+            .updateFamilyName(familyId, newName);
         if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Nama keluarga berhasil diperbarui!'), backgroundColor: Colors.green),
-            );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Nama keluarga berhasil diperbarui!'),
+              backgroundColor: Colors.green,
+            ),
+          );
         }
       } on AppException catch (e) {
         if (context.mounted) {
-           ScaffoldMessenger.of(context).showSnackBar(
-             SnackBar(content: Text(e.message), backgroundColor: Colors.red),
-           );
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+          );
         }
       } catch (e) {
-         if (context.mounted) {
-           ScaffoldMessenger.of(context).showSnackBar(
-             SnackBar(content: Text('Terjadi error unhandled: $e'), backgroundColor: Colors.red),
-           );
-         }
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Terjadi error unhandled: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     }
   }
@@ -74,9 +90,7 @@ class ProfileScreen extends ConsumerWidget {
     final familyAsync = ref.watch(familyProvider);
 
     if (userDoc == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final isParent = userDoc.role == UserRole.parent;
@@ -96,11 +110,13 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             Text(
               userDoc.name,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             Text(
               userDoc.email,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.grey[700]),
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: Colors.grey[700]),
             ),
             const SizedBox(height: 8),
             Chip(
@@ -125,15 +141,29 @@ class ProfileScreen extends ConsumerWidget {
                   elevation: 0,
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     leading: const Icon(Icons.family_restroom, size: 32),
                     title: const Text('Nama Keluarga'),
-                    subtitle: Text(family.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    subtitle: Text(
+                      family.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
                     trailing: isParent
                         ? IconButton(
                             icon: const Icon(Icons.edit),
                             tooltip: 'Ubah Nama Keluarga',
-                            onPressed: () => _renameFamily(context, ref, family.id, family.name),
+                            onPressed: () => _renameFamily(
+                              context,
+                              ref,
+                              family.id,
+                              family.name,
+                            ),
                           )
                         : null,
                   ),
@@ -155,27 +185,40 @@ class ProfileScreen extends ConsumerWidget {
                   side: const BorderSide(color: Colors.red),
                 ),
                 icon: const Icon(Icons.logout),
-                label: const Text('Keluar dari Akun (Logout)', style: TextStyle(fontWeight: FontWeight.bold)),
+                label: const Text(
+                  'Keluar dari Akun (Logout)',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
                 onPressed: () async {
-                   // Munculkan dialog konfirmasi exit safety net
-                   final bool? logout = await showDialog<bool>(
-                     context: context,
-                     builder: (ctx) => AlertDialog(
-                       title: const Text('Logout'),
-                       content: const Text('Apakah anda yakin ingin mengakhiri sesi?'),
-                       actions: [
-                         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-                         ElevatedButton(
-                           style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                           onPressed: () => Navigator.pop(ctx, true), 
-                           child: const Text('Logout', style: TextStyle(color: Colors.white)),
-                         ),
-                       ],
-                     ),
-                   );
-                   if (logout == true) {
-                     ref.read(authServiceProvider).logout();
-                   }
+                  // Munculkan dialog konfirmasi exit safety net
+                  final bool? logout = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Logout'),
+                      content: const Text(
+                        'Apakah anda yakin ingin mengakhiri sesi?',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Batal'),
+                        ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                          ),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text(
+                            'Logout',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (logout == true) {
+                    ref.read(authServiceProvider).logout();
+                  }
                 },
               ),
             ),

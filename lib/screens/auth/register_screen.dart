@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../core/exceptions.dart';
 
@@ -46,21 +47,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       // Dapatkan akses fungsi Auth Services melalui ref (Riverpod Provide)
       // Ini memastikan kita tidak mengikat logika dengan kelas AuthService secara langsung (Loose Coupling)
       final authService = ref.read(authServiceProvider);
-      
+
       // AuthService.register otomatis membuat Family baru dan menetapkannya sebagai 'parent' (lihat auth_service.dart)
       await authService.register(
         name: _nameController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
-      
+
       // Riverpod secara reaktif memantau setiap state sehingga AuthGate yang kita tulis
       // di auth_gate.dart otomatis melompat ke arah HomeScreen.
       // Kita hanya perlu membersihkan tumpukan route dari navigasi register kembali ke original root (AuthGate)
       if (mounted) {
         Navigator.pop(context);
       }
-      
     } on AuthException catch (e) {
       // Tampilkan error terstruktur dari Custom Exception kita
       if (mounted) {
@@ -72,7 +72,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       // Tangkap error anonim jika terdapat case di luar skenario FirebaseAuth
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Terjadi kesalahan: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text('Terjadi kesalahan: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -98,7 +101,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               children: [
                 const Icon(Icons.family_restroom, size: 80, color: Colors.blue),
                 const SizedBox(height: 32),
-                
+
                 // Form Nama Lengkap
                 TextFormField(
                   controller: _nameController,
@@ -115,7 +118,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-                
+
                 // Form Email
                 TextFormField(
                   controller: _emailController,
@@ -136,7 +139,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-                
+
                 // Form Password
                 TextFormField(
                   controller: _passwordController,
@@ -158,7 +161,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   },
                 ),
                 const SizedBox(height: 24),
-                
+
                 // Tombol Submit Pendaftaran
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -166,7 +169,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ),
                   onPressed: _isLoading ? null : _register,
                   child: _isLoading
-                      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Text('Daftar', style: TextStyle(fontSize: 16)),
                 ),
               ],

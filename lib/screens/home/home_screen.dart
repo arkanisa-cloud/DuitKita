@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../providers/auth_provider.dart';
+import '../../core/category_icons.dart';
+import '../../core/money.dart';
+import '../../providers/analytics_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../transactions/add_transaction_screen.dart';
@@ -22,33 +24,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String? _selectedMemberFilterId;
-
-  final _currencyFormatter = NumberFormat.currency(
-    locale: 'id_ID',
-    symbol: 'Rp ',
-    decimalDigits: 0,
-  );
-
-  IconData _getCategoryIcon(String iconString) {
-    switch (iconString) {
-      case 'food':
-        return Icons.fastfood;
-      case 'transport':
-        return Icons.directions_car;
-      case 'shopping':
-        return Icons.shopping_cart;
-      case 'salary':
-        return Icons.monetization_on;
-      case 'gift':
-        return Icons.card_giftcard;
-      case 'home':
-        return Icons.home;
-      case 'health':
-        return Icons.local_hospital;
-      default:
-        return Icons.category;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,14 +49,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Icon(Icons.account_balance_wallet,
-                      size: 48, color: Colors.white),
+                  Icon(
+                    Icons.account_balance_wallet,
+                    size: 48,
+                    color: Colors.white,
+                  ),
                   SizedBox(height: 8),
-                  Text('Menu DuitKita',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold)),
+                  Text(
+                    'Menu DuitKita',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -90,8 +71,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               title: const Text('Laporan & Analitik'),
               onTap: () {
                 Navigator.pop(context); // Tutup drawer
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const ReportsScreen()));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ReportsScreen()),
+                );
               },
             ),
             ListTile(
@@ -100,9 +83,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const CategorySettingsScreen()));
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CategorySettingsScreen(),
+                  ),
+                );
               },
             ),
             ListTile(
@@ -110,8 +95,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               title: const Text('Anggota Keluarga'),
               onTap: () {
                 Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const MembersScreen()));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const MembersScreen()),
+                );
               },
             ),
             const Divider(),
@@ -120,8 +107,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               title: const Text('Profil & Pengaturan'),
               onTap: () {
                 Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const ProfileScreen()));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                );
               },
             ),
           ],
@@ -135,21 +124,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             return t.date.month == now.month && t.date.year == now.year;
           }).toList();
 
-          double totalIncome = 0;
-          double totalExpense = 0;
-
-          for (final t in currentMonthTransactions) {
-            if (t.isIncome) totalIncome += t.amount;
-            if (t.isExpense) totalExpense += t.amount;
-          }
-
-          final balance = totalIncome - totalExpense;
+          final summary = summarizeTransactions(
+            currentMonthTransactions,
+            DateTime(now.year, now.month, 1),
+            DateTime(now.year, now.month + 1, 0),
+          );
+          final totalIncome = summary.totalIncome;
+          final totalExpense = summary.totalExpense;
+          final balance = summary.balance;
 
           final filteredTransactions = _selectedMemberFilterId == null
               ? transactions
               : transactions
-                  .where((t) => t.forMemberId == _selectedMemberFilterId)
-                  .toList();
+                    .where((t) => t.forMemberId == _selectedMemberFilterId)
+                    .toList();
 
           return CustomScrollView(
             slivers: [
@@ -159,21 +147,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Card(
                     elevation: 4,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                     color: Theme.of(context).colorScheme.primaryContainer,
                     child: Padding(
                       padding: const EdgeInsets.all(24.0),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Sisa Saldo Bulan Ini',
-                              style: Theme.of(context).textTheme.titleMedium),
+                          Text(
+                            'Sisa Saldo Bulan Ini',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                           const SizedBox(height: 8),
                           Text(
-                            _currencyFormatter.format(balance),
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
+                            formatRupiah(balance),
+                            style: Theme.of(context).textTheme.headlineMedium
                                 ?.copyWith(
                                   fontWeight: FontWeight.bold,
                                   color: balance >= 0
@@ -190,20 +179,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(Icons.arrow_downward,
-                                          color: Colors.green, size: 16),
+                                      const Icon(
+                                        Icons.arrow_downward,
+                                        color: Colors.green,
+                                        size: 16,
+                                      ),
                                       const SizedBox(width: 4),
-                                      Text('Pemasukan',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall),
+                                      Text(
+                                        'Pemasukan',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(_currencyFormatter.format(totalIncome),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.green)),
+                                  Text(
+                                    formatRupiah(totalIncome),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.green,
+                                    ),
+                                  ),
                                 ],
                               ),
                               Column(
@@ -211,20 +208,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      Text('Pengeluaran',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall),
+                                      Text(
+                                        'Pengeluaran',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
                                       const SizedBox(width: 4),
-                                      const Icon(Icons.arrow_upward,
-                                          color: Colors.red, size: 16),
+                                      const Icon(
+                                        Icons.arrow_upward,
+                                        color: Colors.red,
+                                        size: 16,
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(_currencyFormatter.format(totalExpense),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.red)),
+                                  Text(
+                                    formatRupiah(totalExpense),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.red,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],
@@ -254,9 +259,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 label: const Text('Semua'),
                                 selected: isSelected,
                                 onSelected: (val) {
-                                  if (val)
+                                  if (val) {
                                     setState(
-                                        () => _selectedMemberFilterId = null);
+                                      () => _selectedMemberFilterId = null,
+                                    );
+                                  }
                                 },
                               ),
                             );
@@ -272,8 +279,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               backgroundColor: Colors.transparent,
                               onSelected: (val) {
                                 setState(() {
-                                  _selectedMemberFilterId =
-                                      val ? member.id : null;
+                                  _selectedMemberFilterId = val
+                                      ? member.id
+                                      : null;
                                 });
                               },
                             ),
@@ -283,15 +291,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     );
                   },
                   loading: () => const SizedBox.shrink(),
-                  error: (e, _) => const SizedBox.shrink(),
+                  error: (e, _) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text('Gagal memuat anggota: $e'),
+                  ),
                 ),
               ),
               const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Text('Transaksi Terakhir',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    'Transaksi Terakhir',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
               if (filteredTransactions.isEmpty)
@@ -301,61 +313,70 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Icon(Icons.receipt_long,
-                            size: 64, color: Colors.grey[400]),
+                        Icon(
+                          Icons.receipt_long,
+                          size: 64,
+                          color: Colors.grey[400],
+                        ),
                         const SizedBox(height: 16),
-                        Text('Belum ada transaksi.',
-                            style: TextStyle(color: Colors.grey[600])),
+                        Text(
+                          'Belum ada transaksi.',
+                          style: TextStyle(color: Colors.grey[600]),
+                        ),
                       ],
                     ),
                   ),
                 )
               else
                 SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final t = filteredTransactions[index];
-                      final categoryList =
-                          ref.watch(categoriesProvider).value ?? [];
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final t = filteredTransactions[index];
+                    final categoryList =
+                        ref.watch(categoriesProvider).value ?? [];
 
-                      String iconName = 'category';
-                      try {
-                        iconName = categoryList
-                            .firstWhere((c) => c.id == t.categoryId)
-                            .icon;
-                      } catch (_) {}
+                    final iconName =
+                        categoryList
+                            .where((c) => c.id == t.categoryId)
+                            .firstOrNull
+                            ?.icon ??
+                        'category';
 
-                      final isIncome = t.isIncome;
-                      final sign = isIncome ? '+' : '-';
-                      final amountColor = isIncome ? Colors.green : Colors.red;
+                    final isIncome = t.isIncome;
+                    final sign = isIncome ? '+' : '-';
+                    final amountColor = isIncome ? Colors.green : Colors.red;
 
-                      return Card(
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
-                        elevation: 0.5,
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: amountColor.withOpacity(0.1),
-                            child: Icon(_getCategoryIcon(iconName),
-                                color: amountColor),
-                          ),
-                          title: Text(t.title,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle:
-                              Text(DateFormat('dd MMM yyyy').format(t.date)),
-                          trailing: Text(
-                            '$sign ${_currencyFormatter.format(t.amount)}',
-                            style: TextStyle(
-                                color: amountColor,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15),
+                    return Card(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      elevation: 0.5,
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: amountColor.withValues(alpha: 0.1),
+                          child: Icon(
+                            categoryIcon(iconName),
+                            color: amountColor,
                           ),
                         ),
-                      );
-                    },
-                    childCount: filteredTransactions.length,
-                  ),
+                        title: Text(
+                          t.title,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          DateFormat('dd MMM yyyy').format(t.date),
+                        ),
+                        trailing: Text(
+                          '$sign ${formatRupiah(t.amount)}',
+                          style: TextStyle(
+                            color: amountColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                    );
+                  }, childCount: filteredTransactions.length),
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 100)),
             ],
@@ -368,9 +389,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       floatingActionButton: FloatingActionButton(
         onPressed: () {
           Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => const AddTransactionScreen()));
+            context,
+            MaterialPageRoute(
+              builder: (context) => const AddTransactionScreen(),
+            ),
+          );
         },
         child: const Icon(Icons.add),
       ),

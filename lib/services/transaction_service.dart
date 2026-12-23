@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../core/constants.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
@@ -41,7 +42,7 @@ class TransactionService {
   Future<void> createTransaction({
     required String familyId,
     required String title,
-    required double amount,
+    required int amount,
     required TransactionType type,
     required String categoryId,
     required String forMemberId,
@@ -68,8 +69,7 @@ class TransactionService {
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
     } on FirebaseException catch (e) {
-      throw TransactionException(
-          'Gagal menambah transaksi: ${e.message}');
+      throw TransactionException('Gagal menambah transaksi: ${e.message}');
     }
   }
 
@@ -93,15 +93,18 @@ class TransactionService {
 
     if (sanitizedData.isEmpty) {
       throw const TransactionException(
-          'Tidak ada field yang valid untuk di-update.');
+        'Tidak ada field yang valid untuk di-update.',
+      );
     }
 
     // Sanitize Amount
     if (sanitizedData.containsKey('amount')) {
-      final amount = (sanitizedData['amount'] as num).toDouble();
+      final amount = (sanitizedData['amount'] as num).round();
+      sanitizedData['amount'] = amount;
       if (amount <= 0) {
         throw const TransactionException(
-            'Jumlah transaksi harus lebih dari 0.');
+          'Jumlah transaksi harus lebih dari 0.',
+        );
       }
     }
 
@@ -118,12 +121,9 @@ class TransactionService {
     }
 
     try {
-      await _transactionsCol(familyId)
-          .doc(transactionId)
-          .update(sanitizedData);
+      await _transactionsCol(familyId).doc(transactionId).update(sanitizedData);
     } on FirebaseException catch (e) {
-      throw TransactionException(
-          'Gagal update transaksi: ${e.message}');
+      throw TransactionException('Gagal update transaksi: ${e.message}');
     }
   }
 
@@ -135,8 +135,7 @@ class TransactionService {
     try {
       await _transactionsCol(familyId).doc(transactionId).delete();
     } on FirebaseException catch (e) {
-      throw TransactionException(
-          'Gagal menghapus transaksi: ${e.message}');
+      throw TransactionException('Gagal menghapus transaksi: ${e.message}');
     }
   }
 
@@ -146,19 +145,25 @@ class TransactionService {
         .orderBy('date', descending: true)
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => TransactionModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => TransactionModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 
   Stream<List<TransactionModel>> watchTransactionsForMember(
-      String familyId, String memberId) {
+    String familyId,
+    String memberId,
+  ) {
     return _transactionsCol(familyId)
         .where('forMemberId', isEqualTo: memberId)
         .orderBy('date', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => TransactionModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => TransactionModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 }

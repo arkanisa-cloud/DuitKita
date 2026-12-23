@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:uuid/uuid.dart';
+
 import '../core/constants.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
@@ -129,17 +130,12 @@ class FamilyService {
         });
 
         // 3. Update users/{uid} (Merge = true)
-        final userRef =
-            _firestore.collection(FirestorePaths.users).doc(uid);
-        transaction.set(
-          userRef,
-          {
-            'familyId': familyId,
-            'memberId': memberId,
-            'role': userRole.name,
-          },
-          SetOptions(merge: true),
-        );
+        final userRef = _firestore.collection(FirestorePaths.users).doc(uid);
+        transaction.set(userRef, {
+          'familyId': familyId,
+          'memberId': memberId,
+          'role': userRole.name,
+        }, SetOptions(merge: true));
       });
     } on AppException {
       rethrow; // Re-throw custom exceptions
@@ -171,17 +167,16 @@ class FamilyService {
         .where('isActive', isEqualTo: true)
         .orderBy('createdAt')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => MemberModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => MemberModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 
   // ─── Update Family (Explicit) ────────────────────
   /// Update nama keluarga.
-  Future<void> updateFamilyName(
-    String familyId,
-    String newName,
-  ) async {
+  Future<void> updateFamilyName(String familyId, String newName) async {
     if (newName.trim().isEmpty) {
       throw const AppException('Nama keluarga tidak boleh kosong.');
     }

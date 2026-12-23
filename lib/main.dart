@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,9 +54,7 @@ void main() async {
   };
 
   // ── 3. FIREBASE INITIALIZATION ─────────────────────────────────────────
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Enable Firestore offline persistence with unlimited cache.
   // This ensures the app works seamlessly even without internet connectivity.
@@ -66,11 +64,7 @@ void main() async {
   );
 
   // ── 4. RUN APP ─────────────────────────────────────────────────────────
-  runApp(
-    const ProviderScope(
-      child: DuitKita(),
-    ),
-  );
+  runApp(const ProviderScope(child: DuitKita()));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -96,14 +90,12 @@ class DuitKita extends StatelessWidget {
         brightness: Brightness.light,
         // Consistent input decoration across all screens
         inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           filled: true,
           fillColor: Colors.grey.shade50,
         ),
         // Consistent card theme
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           elevation: 1,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -116,12 +108,10 @@ class DuitKita extends StatelessWidget {
         useMaterial3: true,
         brightness: Brightness.dark,
         inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           filled: true,
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           elevation: 1,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -206,7 +196,10 @@ class _AppErrorWidget extends StatelessWidget {
 
               // Visual safety badge
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.green.shade50,
                   borderRadius: BorderRadius.circular(20),

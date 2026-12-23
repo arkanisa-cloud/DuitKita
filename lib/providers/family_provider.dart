@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/family_model.dart';
 import '../models/member_model.dart';
 import '../services/family_service.dart';
@@ -24,7 +25,7 @@ final familyProvider = StreamProvider<FamilyModel?>((ref) {
       return familyService.watchFamily(user.familyId!);
     },
     loading: () => Stream.value(null),
-    error: (_, __) => Stream.value(null),
+    error: (e, st) => Stream.error(e, st),
   );
 });
 
@@ -42,6 +43,6 @@ final membersProvider = StreamProvider<List<MemberModel>>((ref) {
       return familyService.watchMembers(user.familyId!);
     },
     loading: () => Stream.value([]),
-    error: (_, __) => Stream.value([]),
+    error: (e, st) => Stream.error(e, st),
   );
 });

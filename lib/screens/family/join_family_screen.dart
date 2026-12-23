@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../core/exceptions.dart';
@@ -42,12 +43,14 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
       // Ambil FamilyService via metode read (menggunakan ref Provider)
       // Ini adalah praktik standar Dependency Injection di Riverpod
       final familyService = ref.read(familyServiceProvider);
-      
+
       // Kita memerlukan properti 'name' dari userDoc milik pengguna ini untuk ditambahkan sebagai bagian keluarga
       final userDoc = ref.read(currentUserDocProvider).value;
-      
+
       if (userDoc == null) {
-        throw const AuthException('Data identitas user anda belum siap. Silakan ulang beberapa saat.');
+        throw const AuthException(
+          'Data identitas user anda belum siap. Silakan ulang beberapa saat.',
+        );
       }
 
       // Panggil service untuk join berdasarkan nilai string dan data nama user.
@@ -55,13 +58,12 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
         rawInviteInput: _inviteCodeController.text.trim(),
         name: userDoc.name,
       );
-      
+
       // PERHATIKAN: Setelah service joinFamily berhasil, service tersebut menyimpan (SetOptions merge)
       // data baru ke Firestore. Riverpod yang senantiasa mendengarkan currentUserDocProvider (di AuthGate)
       // akan mendapatkan snapshot terbaru di mana familyId != null.
       // Dengan demikian, aplikasi secara otomatis pindah ke HomeScreen (Dashboard)
       // tanpa bantuan fungsi Navigator.push(context, route).
-      
     } on AppException catch (e) {
       // Custom Error (termasuk InvalidInviteFormatException, dll.)
       if (mounted) {
@@ -73,7 +75,10 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
       // Skenario terburuk tangkap exception secara luas
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Terjadi kesalahan tidak terduga: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text('Terjadi kesalahan tidak terduga: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -90,7 +95,7 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
     // Memanggil AuthService untuk logout via ref provider
     final authService = ref.read(authServiceProvider);
     await authService.logout();
-    
+
     // AuthGate akan mendeteksi session auth Firebase lenyap sehingga mendepak rute menuju LoginScreen kembali.
   }
 
@@ -118,7 +123,7 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
               children: [
                 const Icon(Icons.group_add, size: 80, color: Colors.blue),
                 const SizedBox(height: 16),
-                
+
                 // Pesan Peringatan
                 const Text(
                   'Anda belum tergabung dalam keluarga manapun.',
@@ -126,7 +131,7 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
                   style: TextStyle(fontSize: 16),
                 ),
                 const SizedBox(height: 32),
-                
+
                 // Form Invite Code
                 TextFormField(
                   controller: _inviteCodeController,
@@ -149,7 +154,7 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
                   },
                 ),
                 const SizedBox(height: 24),
-                
+
                 // Eksekusi fungsi penggabung (Join)
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
@@ -157,8 +162,15 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
                   ),
                   onPressed: _isLoading ? null : _joinFamily,
                   child: _isLoading
-                      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Gabung Keluarga', style: TextStyle(fontSize: 16)),
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Gabung Keluarga',
+                          style: TextStyle(fontSize: 16),
+                        ),
                 ),
               ],
             ),

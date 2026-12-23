@@ -1,9 +1,13 @@
+import 'dart:developer' as developer;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
+
 import '../core/constants.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
+import 'category_service.dart';
 
 /// Service untuk Firebase Authentication (Email & Password).
 /// Register flow menggunakan WriteBatch untuk atomic consistency.
@@ -58,8 +62,7 @@ class AuthService {
       final batch = _firestore.batch();
 
       // 2a. Buat family doc (autoId)
-      final familyRef =
-          _firestore.collection(FirestorePaths.families).doc();
+      final familyRef = _firestore.collection(FirestorePaths.families).doc();
       batch.set(familyRef, {
         'name': '$name\'s Family',
         'createdBy': uid,
@@ -81,8 +84,7 @@ class AuthService {
       });
 
       // 2c. Buat user doc
-      final userRef =
-          _firestore.collection(FirestorePaths.users).doc(uid);
+      final userRef = _firestore.collection(FirestorePaths.users).doc(uid);
       batch.set(userRef, {
         'name': name,
         'email': email,
@@ -93,12 +95,25 @@ class AuthService {
       });
 
       await batch.commit();
+
+      // Kategori bawaan dibuat setelah user doc tersimpan: rules kategori
+      // mensyaratkan user sudah anggota keluarga, jadi tidak bisa satu
+      // batch dengan pembuatan keluarga. Gagal seeding tidak membatalkan
+      // akun; keluarga bisa membuatnya dari menu Kelola Kategori.
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          await CategoryService().seedSystemCategories(familyRef.id);
+          break;
+        } catch (e) {
+          developer.log('Seeding kategori bawaan gagal: $e', name: 'DuitKita');
+        }
+      }
     } catch (e) {
       // Rollback: hapus Firebase Auth user agar tidak ada orphan account
       try {
         await credential.user!.delete();
-      } catch (_) {
-        // Best effort rollback
+      } catch (rollbackError) {
+        developer.log('Rollback akun gagal: $rollbackError', name: 'DuitKita');
       }
       throw const AuthException(
         'Gagal membuat data keluarga. Silakan coba lagi.',
@@ -136,13 +151,11 @@ class AuthService {
 
   // ─── User Doc Stream ────────────────────────────
   Stream<Map<String, dynamic>?> userDocStream(String uid) {
-    return _firestore
-        .collection(FirestorePaths.users)
-        .doc(uid)
-        .snapshots()
-        .map((doc) {
-      if (!doc.exists) return null;
-      return {'uid': doc.id, ...doc.data()!};
-    });
+    return _firestore.collection(FirestorePaths.users).doc(uid).snapshots().map(
+      (doc) {
+        if (!doc.exists) return null;
+        return {'uid': doc.id, ...doc.data()!};
+      },
+    );
   }
 }

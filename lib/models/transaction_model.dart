@@ -1,10 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../core/enums.dart';
 
 class TransactionModel {
   final String id;
   final String title;
-  final double amount;
+
+  /// Bilangan bulat rupiah.
+  final int amount;
   final TransactionType type; // 'income' | 'expense'
   final String categoryId;
   final String forMemberId;
@@ -34,7 +37,8 @@ class TransactionModel {
     return TransactionModel(
       id: doc.id,
       title: data['title'] as String? ?? '',
-      amount: (data['amount'] as num?)?.toDouble() ?? 0.0,
+      // Data lama bisa double; dibulatkan saat dibaca.
+      amount: (data['amount'] as num?)?.round() ?? 0,
       type: TransactionType.values.firstWhere(
         (e) => e.name == data['type'],
         orElse: () => TransactionType.expense,

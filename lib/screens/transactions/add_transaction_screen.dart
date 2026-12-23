@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/enums.dart';
+import '../../core/money.dart';
 import '../../core/exceptions.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -55,15 +56,15 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   /// Menyimpan transaksi ke database melalui Riverpod provider (TransactionService).
   Future<void> _saveTransaction() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     // Validasi pemilihan dropdown
     if (_selectedCategoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Silakan pilih kategori')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Silakan pilih kategori')));
       return;
     }
-    
+
     if (_selectedMemberId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Silakan pilih anggota keluarga')),
@@ -79,10 +80,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         throw const TransactionException('Gagal memuat data sesi keluarga.');
       }
 
-      final amount = double.tryParse(_amountController.text) ?? 0;
+      final amount = parseRupiah(_amountController.text) ?? 0;
 
       // Memanggil layanan di layer arsitektur backend
-      await ref.read(transactionServiceProvider).createTransaction(
+      await ref
+          .read(transactionServiceProvider)
+          .createTransaction(
             familyId: userDoc.familyId!,
             title: _titleController.text.trim(),
             amount: amount,
@@ -155,7 +158,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   setState(() {
                     _selectedType = selection.first;
                     // Reset kategori ketika tipe transaksi berganti agar tidak ada state yg invalid
-                    _selectedCategoryId = null; 
+                    _selectedCategoryId = null;
                   });
                 },
               ),
@@ -174,8 +177,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   prefixIcon: const Icon(Icons.attach_money),
                 ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) return 'Nominal wajib diisi';
-                  if (double.tryParse(value) == null) return 'Format angka tidak valid';
+                  if (value == null || value.isEmpty) {
+                    return 'Nominal wajib diisi';
+                  }
+                  if (parseRupiah(value) == null) {
+                    return 'Nominal harus angka lebih dari 0';
+                  }
                   return null;
                 },
               ),
@@ -200,23 +207,26 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               categoriesAsync.when(
                 data: (categories) {
                   final filteredCategories = categories
-                      .where((c) => c.type == _selectedType)
+                      .where((c) => c.type == _selectedType && !c.isArchived)
                       .toList();
 
                   // Jika kategori untuk tipe ini tidak ada, kita bisa beri informasi (walau idealnya ada data bawaan)
                   if (filteredCategories.isEmpty) {
-                    return const Text('Tidak ada kategori untuk tipe ini.');
+                    return const Text(
+                      'Belum ada kategori. Buat dulu di menu Kelola Kategori.',
+                    );
                   }
 
                   return DropdownButtonFormField<String>(
-                    value: _selectedCategoryId,
+                    initialValue: _selectedCategoryId,
                     items: filteredCategories.map((category) {
                       return DropdownMenuItem(
                         value: category.id,
                         child: Text(category.name),
                       );
                     }).toList(),
-                    onChanged: (val) => setState(() => _selectedCategoryId = val),
+                    onChanged: (val) =>
+                        setState(() => _selectedCategoryId = val),
                     decoration: InputDecoration(
                       labelText: 'Kategori',
                       border: OutlineInputBorder(
@@ -234,10 +244,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               // 5. Member Picker
               membersAsync.when(
                 data: (members) {
-                  if (members.isEmpty) return const Text('Belum ada anggota keluarga');
+                  if (members.isEmpty)
+                    return const Text('Belum ada anggota keluarga');
 
                   return DropdownButtonFormField<String>(
-                    value: _selectedMemberId,
+                    initialValue: _selectedMemberId,
                     items: members.map((member) {
                       return DropdownMenuItem(
                         value: member.id,
@@ -296,7 +307,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       )
                     : const Text(
                         'Simpan Transaksi',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
               ),
             ],

@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/auth_provider.dart';
 import 'auth/login_screen.dart';
 import 'family/join_family_screen.dart';
@@ -45,9 +46,8 @@ class AuthGate extends ConsumerWidget {
             return const HomeScreen();
           },
           // Ketika dokumen user sedang dimuat dari Firestore
-          loading: () => const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          ),
+          loading: () =>
+              const Scaffold(body: Center(child: CircularProgressIndicator())),
           // Tangkap error jika terjadi kesalahan membaca dokumen di Firestore
           error: (error, stack) => Scaffold(
             body: Center(child: Text('Error loading user data: $error')),
@@ -55,13 +55,11 @@ class AuthGate extends ConsumerWidget {
         );
       },
       // Ketika mengecek state awal Firebase auth
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       // Tangkap masalah autentikasi lainnya
-      error: (error, stack) => Scaffold(
-        body: Center(child: Text('Error: $error')),
-      ),
+      error: (error, stack) =>
+          Scaffold(body: Center(child: Text('Error: $error'))),
     );
   }
 }

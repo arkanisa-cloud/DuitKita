@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../core/exceptions.dart';
 import 'register_screen.dart';
@@ -40,20 +41,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     // Set status menjadi loading
     setState(() => _isLoading = true);
-    
+
     try {
       // Ambil instance AuthService melalui Provider, TANPA memanggilnya secara langsung
       final authService = ref.read(authServiceProvider);
-      
+
       // Panggil metode login
       await authService.login(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
-      
+
       // Catatan: Jika berhasil, state Riverpod authStateProvider akan ter-update otomatis
       // dan AuthGate (The Brain) akan otomatis mengalihkan pengguna.
-      
     } on AuthException catch (e) {
       // Tangkap custom AuthException yang berasal dari Service layer kita
       // Tampilkan error yang rapi di dalam SnackBar
@@ -66,7 +66,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       // Tangkap Error general yang tidak terduga
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Terjadi kesalahan tidak terduga: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text('Terjadi kesalahan tidak terduga: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -90,9 +93,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.account_balance_wallet, size: 80, color: Colors.blue),
+                const Icon(
+                  Icons.account_balance_wallet,
+                  size: 80,
+                  color: Colors.blue,
+                ),
                 const SizedBox(height: 32),
-                
+
                 // Form input untuk Email pengguna
                 TextFormField(
                   controller: _emailController,
@@ -113,7 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-                
+
                 // Form input untuk Password
                 TextFormField(
                   controller: _passwordController,
@@ -134,19 +141,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   },
                 ),
                 const SizedBox(height: 24),
-                
+
                 // Tombol aksi Login
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
-                  onPressed: _isLoading ? null : _login, // Matikan fungsi tombol jika loading
-                  child: _isLoading 
-                      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  onPressed: _isLoading
+                      ? null
+                      : _login, // Matikan fungsi tombol jika loading
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Text('Login', style: TextStyle(fontSize: 16)),
                 ),
                 const SizedBox(height: 16),
-                
+
                 // Navigasi ke halaman Register
                 TextButton(
                   onPressed: () {

@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 
@@ -35,11 +36,11 @@ final currentUserDocProvider = StreamProvider<UserModel?>((ref) {
           .doc(user.uid)
           .snapshots()
           .map((doc) {
-        if (!doc.exists) return null;
-        return UserModel.fromFirestore(doc);
-      });
+            if (!doc.exists) return null;
+            return UserModel.fromFirestore(doc);
+          });
     },
     loading: () => Stream.value(null),
-    error: (_, __) => Stream.value(null),
+    error: (e, st) => Stream.error(e, st),
   );
 });

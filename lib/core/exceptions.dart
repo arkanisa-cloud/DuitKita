@@ -39,27 +39,24 @@ String mapAuthCodeToMessage(String code) {
 // ─── Invite / Join Exceptions ────────────────────
 class InvalidInviteFormatException extends AppException {
   const InvalidInviteFormatException()
-      : super('Format invite tidak valid. Gunakan format: familyId:CODE');
+    : super('Format invite tidak valid. Gunakan format: familyId:CODE');
 }
 
 class InviteNotFoundException extends AppException {
-  const InviteNotFoundException()
-      : super('Invite code tidak ditemukan.');
+  const InviteNotFoundException() : super('Invite code tidak ditemukan.');
 }
 
 class InviteExpiredException extends AppException {
-  const InviteExpiredException()
-      : super('Invite code sudah expired.');
+  const InviteExpiredException() : super('Invite code sudah expired.');
 }
 
 class InviteAlreadyUsedException extends AppException {
-  const InviteAlreadyUsedException()
-      : super('Invite code sudah digunakan.');
+  const InviteAlreadyUsedException() : super('Invite code sudah digunakan.');
 }
 
 class AlreadyInFamilyException extends AppException {
   const AlreadyInFamilyException()
-      : super('Kamu sudah bergabung dalam keluarga.');
+    : super('Kamu sudah bergabung dalam keluarga.');
 }
 
 // ─── Transaction Exceptions ─────────────────────

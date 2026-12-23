@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../core/constants.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart'; // Import enums
@@ -20,13 +21,14 @@ class MemberService {
         .where('isActive', isEqualTo: true)
         .orderBy('createdAt')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => MemberModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => MemberModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 
-  Future<MemberModel?> getMember(
-      String familyId, String memberId) async {
+  Future<MemberModel?> getMember(String familyId, String memberId) async {
     try {
       final doc = await _membersCol(familyId).doc(memberId).get();
       if (!doc.exists) return null;
@@ -37,7 +39,10 @@ class MemberService {
   }
 
   Future<List<MemberModel>> getMembersByRole(
-      String familyId, MemberRole role) async { // Use Enum
+    String familyId,
+    MemberRole role,
+  ) async {
+    // Use Enum
     try {
       final snapshot = await _membersCol(familyId)
           .where('role', isEqualTo: role.name) // Enum name
@@ -47,8 +52,7 @@ class MemberService {
           .map((doc) => MemberModel.fromFirestore(doc))
           .toList();
     } on FirebaseException catch (e) {
-      throw AppException(
-          'Gagal mengambil data member: ${e.message}');
+      throw AppException('Gagal mengambil data member: ${e.message}');
     }
   }
 
@@ -70,8 +74,7 @@ class MemberService {
       });
       return ref.id;
     } on FirebaseException catch (e) {
-      throw AppException(
-          'Gagal menambah member: ${e.message}');
+      throw AppException('Gagal menambah member: ${e.message}');
     }
   }
 
@@ -92,15 +95,11 @@ class MemberService {
     }
   }
 
-  Future<void> deactivateMember(
-      String familyId, String memberId) async {
+  Future<void> deactivateMember(String familyId, String memberId) async {
     try {
-      await _membersCol(familyId)
-          .doc(memberId)
-          .update({'isActive': false});
+      await _membersCol(familyId).doc(memberId).update({'isActive': false});
     } on FirebaseException catch (e) {
-      throw AppException(
-          'Gagal menonaktifkan member: ${e.message}');
+      throw AppException('Gagal menonaktifkan member: ${e.message}');
     }
   }
 }

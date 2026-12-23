@@ -1,5 +1,7 @@
 import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../core/constants.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
@@ -19,8 +21,7 @@ class InviteService {
   String generateCode() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final random = Random.secure();
-    return List.generate(6, (_) => chars[random.nextInt(chars.length)])
-        .join();
+    return List.generate(6, (_) => chars[random.nextInt(chars.length)]).join();
   }
 
   String formatInviteString(String familyId, String code) {
@@ -32,13 +33,14 @@ class InviteService {
     return _invitesCol(familyId)
         .orderBy('expiredAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => InviteModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => InviteModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 
-  Future<InviteModel?> getInviteByCode(
-      String familyId, String code) async {
+  Future<InviteModel?> getInviteByCode(String familyId, String code) async {
     try {
       final doc = await _invitesCol(familyId).doc(code).get();
       if (!doc.exists) return null;
@@ -72,7 +74,7 @@ class InviteService {
       // createdAt is NOT on invite, but if we added it, it'd use ServerTimestamp.
       // InviteModel doesn't have createdAt field (it has expiredAt).
       // We trust model's toFirestore for standard fields.
-      
+
       await _invitesCol(familyId).doc(code).set(invite.toFirestore());
       return invite;
     } on FirebaseException catch (e) {

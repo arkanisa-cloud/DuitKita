@@ -1,27 +1,33 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart' show DateTimeRange;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+
+import '../models/transaction_model.dart';
 import 'transaction_provider.dart';
 
 /// Enum time range untuk laporan
 enum TimeRangeOption { thisMonth, lastMonth, custom }
 
-/// Provider state tipe seleksi drop drown laporan
-final reportTimeRangeProvider = StateProvider<TimeRangeOption>((ref) => TimeRangeOption.thisMonth);
+/// Provider state tipe seleksi dropdown laporan
+final reportTimeRangeProvider = StateProvider<TimeRangeOption>(
+  (ref) => TimeRangeOption.thisMonth,
+);
 
-/// Provider penahan Custom DateRange picker saat 'custom' didefinisikan
+/// Provider penahan Custom DateRange picker saat 'custom' dipilih
 final reportCustomRangeProvider = StateProvider<DateTimeRange?>((ref) => null);
 
-/// Helper model yang membungkus hasil perhitungan data mentah menjadi bentuk agnostik
+/// Hasil perhitungan laporan. Total uang bilangan bulat rupiah;
+/// rata-rata dan persentase memang pecahan.
 class AnalyticsData {
-  final double totalIncome;
-  final double totalExpense;
-  final double balance;
+  final int totalIncome;
+  final int totalExpense;
+  final int balance;
   final double avgDailySpending;
   final double savingsPercentage;
-  final Map<DateTime, Map<String, double>> dailyTrends;
-  final Map<String, double> categoryBreakdown;
+  final Map<DateTime, Map<String, int>> dailyTrends;
+  final Map<String, int> categoryBreakdown;
 
-  AnalyticsData({
+  const AnalyticsData({
     required this.totalIncome,
     required this.totalExpense,
     required this.balance,
@@ -32,9 +38,73 @@ class AnalyticsData {
   });
 }
 
-/// Provider sentral untuk Analytics Data.
-/// Ia mendengarkan reaktif terhadap transactionsProvider dan parameter filter waktu.
-/// Setiap kali transactions di database berubah, data baru dikalkulasi ulang sebelum menggapai UI layer!
+/// Saldo dari sekumpulan transaksi: pemasukan dikurangi pengeluaran.
+int balanceOf(Iterable<TransactionModel> transactions) {
+  var total = 0;
+  for (final t in transactions) {
+    total += t.isIncome ? t.amount : -t.amount;
+  }
+  return total;
+}
+
+/// Ringkasan transaksi dalam rentang [start] sampai [end] (inklusif).
+/// Fungsi murni agar bisa di-unit-test tanpa Firebase.
+AnalyticsData summarizeTransactions(
+  List<TransactionModel> transactions,
+  DateTime start,
+  DateTime end,
+) {
+  final startDay = DateTime(start.year, start.month, start.day);
+  final endDay = DateTime(end.year, end.month, end.day, 23, 59, 59);
+  final filtered = transactions
+      .where((t) => !t.date.isBefore(startDay) && !t.date.isAfter(endDay))
+      .toList();
+
+  var totalIncome = 0;
+  var totalExpense = 0;
+  final categoryBreakdown = <String, int>{};
+  for (final t in filtered) {
+    if (t.isIncome) {
+      totalIncome += t.amount;
+    } else {
+      totalExpense += t.amount;
+      categoryBreakdown[t.categoryId] =
+          (categoryBreakdown[t.categoryId] ?? 0) + t.amount;
+    }
+  }
+
+  final balance = totalIncome - totalExpense;
+  final durationDays = endDay.difference(startDay).inDays + 1;
+
+  // Tren harian, hari tanpa transaksi tetap muncul dengan nilai 0.
+  final dailyTrends = <DateTime, Map<String, int>>{
+    for (var i = 0; i < durationDays; i++)
+      DateTime(startDay.year, startDay.month, startDay.day + i): {
+        'income': 0,
+        'expense': 0,
+      },
+  };
+  for (final t in filtered) {
+    final key = DateTime(t.date.year, t.date.month, t.date.day);
+    final day = dailyTrends[key];
+    if (day == null) continue;
+    final kind = t.isIncome ? 'income' : 'expense';
+    day[kind] = day[kind]! + t.amount;
+  }
+
+  return AnalyticsData(
+    totalIncome: totalIncome,
+    totalExpense: totalExpense,
+    balance: balance,
+    avgDailySpending: durationDays > 0 ? totalExpense / durationDays : 0,
+    savingsPercentage: totalIncome > 0 ? (balance / totalIncome) * 100 : 0,
+    dailyTrends: dailyTrends,
+    categoryBreakdown: categoryBreakdown,
+  );
+}
+
+/// Provider analitik: mendengarkan transaksi dan pilihan periode,
+/// lalu menghitung ulang ringkasannya.
 final analyticsProvider = Provider<AsyncValue<AnalyticsData>>((ref) {
   final transactionsAsync = ref.watch(transactionsProvider);
   final timeOption = ref.watch(reportTimeRangeProvider);
@@ -43,91 +113,26 @@ final analyticsProvider = Provider<AsyncValue<AnalyticsData>>((ref) {
   return transactionsAsync.when(
     data: (transactions) {
       final now = DateTime.now();
-      DateTime startDate;
-      DateTime endDate;
-
-      // 1. Tentukan Time Range Filtering
-      if (timeOption == TimeRangeOption.thisMonth) {
-        startDate = DateTime(now.year, now.month, 1);
-        endDate = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
-      } else if (timeOption == TimeRangeOption.lastMonth) {
-        startDate = DateTime(now.year, now.month - 1, 1);
-        endDate = DateTime(now.year, now.month, 0, 23, 59, 59);
-      } else {
-        if (customRange != null) {
-          startDate = customRange.start;
-          endDate = DateTime(customRange.end.year, customRange.end.month, customRange.end.day, 23, 59, 59);
-        } else {
-          // Jika memilih custom tapi valuenya null, biarkan saja kembali ke current month as default safe-zone.
-          startDate = DateTime(now.year, now.month, 1);
-          endDate = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
-        }
-      }
-
-      // 2. Lakukan Filter 
-      final filteredTransactions = transactions.where((t) {
-        return t.date.isAfter(startDate.subtract(const Duration(seconds: 1))) &&
-               t.date.isBefore(endDate.add(const Duration(seconds: 1)));
-      }).toList();
-
-      // 3. Kalkulasi Metrics Dasar
-      double totalInc = 0;
-      double totalExp = 0;
-
-      for (var t in filteredTransactions) {
-        if (t.isIncome) {
-           totalInc += t.amount;
-        } else if (t.isExpense) {
-           totalExp += t.amount;
-        }
-      }
-
-      final balance = totalInc - totalExp;
-      
-      // Menghitung savings percentage: ratio persentase saldo dari total income yang ada
-      final savingsPercentage = totalInc > 0 ? (balance / totalInc) * 100 : 0.0;
-
-      // Menghitung rata-rata pengeluaran harian
-      final durationDays = endDate.difference(startDate).inDays + 1;
-      final avgDaily = durationDays > 0 ? (totalExp / durationDays) : totalExp;
-
-      // 4. Kalkulasi Trend Harian (Untuk Bar Chart)
-      // Struktur Data: Map<DateTime_NoTime, Map<'income'|'expense', amount>>
-      final Map<DateTime, Map<String, double>> trends = {};
-      
-      // Buat range tanggal kosong untuk konsistensi di chart walaupun harinya nol transaksi.
-      for (int i = 0; i < durationDays; i++) {
-        final d = startDate.add(Duration(days: i));
-        final keyDate = DateTime(d.year, d.month, d.day);
-        trends[keyDate] = {'income': 0.0, 'expense': 0.0};
-      }
-      
-      for (var t in filteredTransactions) {
-        final keyDate = DateTime(t.date.year, t.date.month, t.date.day);
-        if (trends.containsKey(keyDate)) {
-          if (t.isIncome) {
-             trends[keyDate]!['income'] = (trends[keyDate]!['income'] ?? 0) + t.amount;
-          } else {
-             trends[keyDate]!['expense'] = (trends[keyDate]!['expense'] ?? 0) + t.amount;
-          }
-        }
-      }
-
-      // 5. Kalkulasi Breakdown Category Khusus Pengeluaran (Untuk Pie Chart)
-      final Map<String, double> categoryBd = {};
-      for (var t in filteredTransactions.where((e) => e.isExpense)) {
-          categoryBd[t.categoryId] = (categoryBd[t.categoryId] ?? 0) + t.amount;
-      }
-
-      return AsyncValue.data(AnalyticsData(
-        totalIncome: totalInc,
-        totalExpense: totalExp,
-        balance: balance,
-        avgDailySpending: avgDaily,
-        savingsPercentage: savingsPercentage,
-        dailyTrends: trends,
-        categoryBreakdown: categoryBd,
-      ));
+      final (start, end) = switch (timeOption) {
+        TimeRangeOption.thisMonth => (
+          DateTime(now.year, now.month, 1),
+          DateTime(now.year, now.month + 1, 0),
+        ),
+        TimeRangeOption.lastMonth => (
+          DateTime(now.year, now.month - 1, 1),
+          DateTime(now.year, now.month, 0),
+        ),
+        TimeRangeOption.custom when customRange != null => (
+          customRange.start,
+          customRange.end,
+        ),
+        // Custom belum dipilih: pakai bulan ini.
+        TimeRangeOption.custom => (
+          DateTime(now.year, now.month, 1),
+          DateTime(now.year, now.month + 1, 0),
+        ),
+      };
+      return AsyncValue.data(summarizeTransactions(transactions, start, end));
     },
     loading: () => const AsyncValue.loading(),
     error: (e, st) => AsyncValue.error(e, st),
