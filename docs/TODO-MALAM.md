@@ -47,24 +47,24 @@ Aturan tetap tiap malam:
 
 ## Malam 1 — Audit, refactor fondasi, dan mesin verifikasi (23 Des 2026)
 
-- [ ] Audit kode lama dan refactor fondasi: naikkan dependency Flutter/
+- [x] Audit kode lama dan refactor fondasi: naikkan dependency Flutter/
       Firebase/Riverpod yang sudah tua secara hati-hati, nominal uang jadi
       bilangan bulat rupiah (bukan double), pecah file layar yang terlalu
       besar, hapus error yang ditelan diam-diam. Lanjut project Flutter ini,
       tidak buat ulang dari nol (keputusan Arkan 23 Desember 2026).
-- [ ] Kategori bawaan sistem dibuat otomatis saat keluarga dibuat:
+- [x] Kategori bawaan sistem dibuat otomatis saat keluarga dibuat:
       pengeluaran Belanja dapur, Makan & jajan, Transport, Sekolah,
       Tagihan, Kesehatan, Lainnya; pemasukan Gaji, Uang saku, Pemberian,
       Lainnya. Keluarga tetap bisa menambah kategori custom.
-- [ ] Kategori yang sudah dipakai transaksi diarsipkan, bukan dihapus
+- [x] Kategori yang sudah dipakai transaksi diarsipkan, bukan dihapus
       permanen, agar laporan lama tidak rusak.
-- [ ] Rapikan semua peringatan analisis yang tersisa.
-- [ ] Unit test logika inti: hitung saldo, ringkasan bulan, pengelompokan
+- [x] Rapikan semua peringatan analisis yang tersisa.
+- [x] Unit test logika inti: hitung saldo, ringkasan bulan, pengelompokan
       kategori, format rupiah.
-- [ ] GitHub Actions CI: `flutter analyze` + `flutter test` otomatis tiap
+- [x] GitHub Actions CI: `flutter analyze` + `flutter test` otomatis tiap
       push ke `dev-nuri`, supaya hasil malam terverifikasi mesin, bukan
       hanya dibaca.
-- [ ] Jalur tes tanpa HP dan tanpa Android Studio (Arkan tidak pegang HP):
+- [x] Jalur tes tanpa HP dan tanpa Android Studio (Arkan tidak pegang HP):
       CI juga membangun APK debug dan menjalankannya di emulator Android
       GitHub Actions untuk smoke test + screenshot layar utama sebagai
       artifact laporan pagi; plus build Flutter Web sebagai artifact
@@ -72,11 +72,11 @@ Aturan tetap tiap malam:
       alur dan tampilan secara interaktif (target web dan konfigurasi
       Firebase web sudah ada di project). Tes HP asli hanya di malam rilis
       bersama keluarga.
-- [ ] Workflow manual deploy Firestore Rules memakai secret
+- [x] Workflow manual deploy Firestore Rules memakai secret
       `FIREBASE_SERVICE_ACCOUNT` (hanya jalan saat dipicu, membuktikan
       secret Firebase Arkan bekerja; deploy rules sungguhan menunggu
       persetujuan Arkan).
-- [ ] `.gitignore` root yang benar agar file build/lokal tidak ikut commit.
+- [x] `.gitignore` root yang benar agar file build/lokal tidak ikut commit.
 
 Selesai bila: CI hijau, kategori bawaan muncul di keluarga uji baru,
 Arkan pagi bisa membuat keluarga uji dan melihat kategorinya langsung ada.

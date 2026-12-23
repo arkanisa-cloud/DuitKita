@@ -3,6 +3,9 @@ name: CI DuitKita
 on:
   push:
     branches: [dev-nuri]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
 
 permissions:
