@@ -126,15 +126,17 @@ keluarga tetap, dan dashboard menunjukkan angka yang benar.
 
 ## Malam 4 — Laporan (26 Des 2026)
 
-- [ ] Grafik pemasukan vs pengeluaran per anggota.
-- [ ] Pie pengeluaran per kategori dan pie pemasukan per kategori.
-- [ ] Daftar pengeluaran terbesar dan anggota terurut pengeluaran
+- [x] Grafik pemasukan vs pengeluaran per anggota sebagai bar
+      horizontal terurut berlabel langsung (nama, nominal, persen).
+- [x] Bar pengeluaran per kategori dan bar pemasukan per kategori
+      (bukan pie, mengikuti acuan desain final 04).
+- [x] Daftar pengeluaran terbesar dan anggota terurut pengeluaran
       terbesar.
-- [ ] Pilihan periode: bulan ini, bulan lalu, rentang bebas.
-- [ ] Ringkasan periode: total masuk, total keluar, sisa, rata-rata
+- [x] Pilihan periode: bulan ini, bulan lalu, rentang bebas.
+- [x] Ringkasan periode: total masuk, total keluar, sisa, rata-rata
       pengeluaran harian, persentase tabungan, perbandingan dengan
       periode sebelumnya.
-- [ ] Transfer tidak masuk hitungan laporan pemasukan/pengeluaran.
+- [x] Transfer tidak masuk hitungan laporan pemasukan/pengeluaran.
 
 Selesai bila: angka laporan cocok dengan data keluarga uji yang diketahui
 dan grafik terbaca jelas di layar HP.
