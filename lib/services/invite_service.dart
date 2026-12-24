@@ -21,7 +21,7 @@ class InviteService {
   String generateCode() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final random = Random.secure();
-    return List.generate(6, (_) => chars[random.nextInt(chars.length)]).join();
+    return List.generate(8, (_) => chars[random.nextInt(chars.length)]).join();
   }
 
   String formatInviteString(String familyId, String code) {
@@ -55,7 +55,7 @@ class InviteService {
     required String familyId,
     required MemberRole role,
     required String createdBy,
-    Duration expireIn = const Duration(days: 7),
+    Duration expireIn = const Duration(days: 3),
   }) async {
     try {
       final code = generateCode();

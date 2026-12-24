@@ -126,6 +126,7 @@ class FamilyService {
               ? DefaultColors.parent
               : DefaultColors.sibling,
           'userId': uid,
+          'inviteCode': code,
           'openingBalance': 0,
           'isActive': true,
           'createdAt': FieldValue.serverTimestamp(),

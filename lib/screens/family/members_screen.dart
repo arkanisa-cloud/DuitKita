@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/csv_export.dart';
+import '../../core/download_file.dart';
 import '../../core/duit_icons.dart';
 import '../../core/duit_theme.dart';
 import '../../core/money.dart';
@@ -76,7 +78,7 @@ class MembersScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Berlaku hingga 7 hari.',
+                'Berlaku 3 hari dan hanya sekali pakai.',
                 style: TextStyle(color: DuitColors.muted, fontSize: 14),
               ),
             ],
@@ -275,20 +277,86 @@ class MembersScreen extends ConsumerWidget {
     }
   }
 
-  void _soon(BuildContext context) {
-    showDialog<void>(
+  /// Ekspor CSV per periode. Di web berkas langsung terunduh; di HP
+  /// isinya disalin agar bisa ditempel/dibagikan (tanpa dependency berat).
+  Future<void> _exportCsv(
+    BuildContext context,
+    WidgetRef ref,
+    List<MemberModel> members,
+  ) async {
+    final now = DateTime.now();
+    final choice = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ekspor data segera hadir'),
-        content: const Text(
-          'Unduh riwayat transaksi sebagai CSV sedang disiapkan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Mengerti'),
-          ),
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Ekspor transaksi (CSV)'),
+        children: [
+          for (final (value, label) in [
+            ('bulan-ini', 'Bulan ini'),
+            ('bulan-lalu', 'Bulan lalu'),
+            ('semua', 'Semua transaksi'),
+            ('pilih', 'Pilih tanggal sendiri'),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, value),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(label, style: const TextStyle(fontSize: 17)),
+              ),
+            ),
         ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+
+    DateTime? from;
+    DateTime? to;
+    var suffix = 'semua';
+    switch (choice) {
+      case 'bulan-ini':
+        from = DateTime(now.year, now.month);
+        to = now;
+        suffix = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      case 'bulan-lalu':
+        final last = DateTime(now.year, now.month - 1);
+        from = last;
+        to = DateTime(now.year, now.month, 0);
+        suffix = '${last.year}-${last.month.toString().padLeft(2, '0')}';
+      case 'pilih':
+        final range = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2020),
+          lastDate: now,
+          helpText: 'Pilih rentang tanggal',
+        );
+        if (range == null || !context.mounted) return;
+        from = range.start;
+        to = range.end;
+        suffix = 'pilihan';
+    }
+
+    final transactions = ref.read(transactionsProvider).value ?? [];
+    final categories = ref.read(categoriesProvider).value ?? [];
+    final selected = transactionsInRange(transactions, from: from, to: to);
+    final csv = buildTransactionsCsv(
+      selected,
+      memberNames: {for (final m in members) m.id: m.name},
+      categoryNames: {for (final c in categories) c.id: c.name},
+    );
+    final fileName = 'duitkita-transaksi-$suffix.csv';
+    final downloaded = await downloadTextFile(fileName, csv);
+    if (!context.mounted) return;
+    if (!downloaded) {
+      await Clipboard.setData(ClipboardData(text: csv));
+      if (!context.mounted) return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          downloaded
+              ? '${selected.length} transaksi terunduh sebagai $fileName.'
+              : '${selected.length} transaksi tersalin. Tempel di '
+                    'Excel/Sheets atau bagikan sebagai teks.',
+        ),
       ),
     );
   }
@@ -529,7 +597,7 @@ class MembersScreen extends ConsumerWidget {
                       icon: DuitIconKind.download,
                       title: 'Ekspor data (CSV)',
                       subtitle: 'Unduh riwayat transaksi',
-                      onTap: () => _soon(context),
+                      onTap: () => _exportCsv(context, ref, members),
                     ),
                     const Divider(
                       height: 1,
