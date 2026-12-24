@@ -17,14 +17,21 @@ class MemberService {
 
   // ─── Read ────────────────────────────────────────
   Stream<List<MemberModel>> watchMembers(String familyId) {
+    // Urut di client: where+orderBy butuh composite index Firestore,
+    // padahal anggota keluarga cuma segelintir.
     return _membersCol(familyId)
         .where('isActive', isEqualTo: true)
-        .orderBy('createdAt')
         .snapshots()
         .map(
-          (snapshot) => snapshot.docs
-              .map((doc) => MemberModel.fromFirestore(doc))
-              .toList(),
+          (snapshot) =>
+              snapshot.docs
+                  .map((doc) => MemberModel.fromFirestore(doc))
+                  .toList()
+                ..sort(
+                  (a, b) => (a.createdAt ?? DateTime(9999)).compareTo(
+                    b.createdAt ?? DateTime(9999),
+                  ),
+                ),
         );
   }
 

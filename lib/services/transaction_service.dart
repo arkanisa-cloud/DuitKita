@@ -141,29 +141,36 @@ class TransactionService {
 
   // ─── Watch ───────────────────────────────────────
   Stream<List<TransactionModel>> watchTransactions(String familyId) {
-    return _transactionsCol(familyId)
-        .orderBy('date', descending: true)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-          (snapshot) => snapshot.docs
+    // Urut di client, hindari composite index (lihat member_service).
+    return _transactionsCol(familyId).snapshots().map(
+      (snapshot) =>
+          snapshot.docs
               .map((doc) => TransactionModel.fromFirestore(doc))
-              .toList(),
-        );
+              .toList()
+            ..sort((a, b) {
+              final byDate = b.date.compareTo(a.date);
+              if (byDate != 0) return byDate;
+              return (b.createdAt ?? DateTime(0)).compareTo(
+                a.createdAt ?? DateTime(0),
+              );
+            }),
+    );
   }
 
   Stream<List<TransactionModel>> watchTransactionsForMember(
     String familyId,
     String memberId,
   ) {
+    // Urut di client, hindari composite index (lihat member_service).
     return _transactionsCol(familyId)
         .where('forMemberId', isEqualTo: memberId)
-        .orderBy('date', descending: true)
         .snapshots()
         .map(
-          (snapshot) => snapshot.docs
-              .map((doc) => TransactionModel.fromFirestore(doc))
-              .toList(),
+          (snapshot) =>
+              snapshot.docs
+                  .map((doc) => TransactionModel.fromFirestore(doc))
+                  .toList()
+                ..sort((a, b) => b.date.compareTo(a.date)),
         );
   }
 }

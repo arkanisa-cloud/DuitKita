@@ -137,14 +137,16 @@ class CategoryService {
     String familyId,
     TransactionType type,
   ) {
+    // Urut di client, hindari composite index (lihat member_service).
     return _categoriesCol(familyId)
         .where('type', isEqualTo: type.name)
-        .orderBy('name')
         .snapshots()
         .map(
-          (snapshot) => snapshot.docs
-              .map((doc) => CategoryModel.fromFirestore(doc))
-              .toList(),
+          (snapshot) =>
+              snapshot.docs
+                  .map((doc) => CategoryModel.fromFirestore(doc))
+                  .toList()
+                ..sort((a, b) => a.name.compareTo(b.name)),
         );
   }
 }
