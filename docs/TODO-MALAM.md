@@ -20,6 +20,14 @@ Cara kerja wajib (keputusan Arkan 23 Desember 2026):
 - Membuat UI/UX selalu memakai antislop mode during (inti + ui + human +
   layoutmobile + copywriting sesuai kebutuhan): desain sederhana, rapi,
   tapi menarik dan berkarakter, tidak polosan dan tidak generik AI.
+- Acuan desain final (disepakati Arkan 24 Desember 2026):
+  `~/workspace/keuangan-keluarga/design/DESIGN.md` beserta file
+  `duitkita-ui.figcraft` dan ekspor PNG `design/exports/` di komputer
+  Nuri (bisa diakses headless saat Arkan offline, tanpa laptopnya).
+  Enam layar final: Dashboard, Tambah Transaksi, Riwayat, Detail
+  Transaksi (kartu Keterangan), Laporan, Keluarga. Implementasi UI
+  mengikuti acuan ini; mengubah arah tampilan utama adalah perubahan
+  besar yang menunggu konfirmasi Arkan.
 - UX pengguna adalah prioritas utama karena yang memakai bukan hanya
   Arkan, melainkan Papa, Mama, dan Adek: huruf dan tombol besar, kontras
   cukup, bahasa sederhana, alur mencatat secepat mungkin, keadaan
@@ -83,15 +91,15 @@ Arkan pagi bisa membuat keluarga uji dan melihat kategorinya langsung ada.
 
 ## Malam 2 — Transaksi lengkap (24 Des 2026)
 
-- [ ] Detail transaksi: ketuk transaksi membuka detail lengkap (pemilik,
+- [x] Detail transaksi: ketuk transaksi membuka detail lengkap (pemilik,
       pencatat, kategori, tanggal, catatan).
-- [ ] Ubah dan hapus transaksi dari detail, hapus dengan konfirmasi dan
+- [x] Ubah dan hapus transaksi dari detail, hapus dengan konfirmasi dan
       undo sesaat.
-- [ ] Hak ubah/hapus di tampilan mengikuti rules: Papa/Mama semua,
+- [x] Hak ubah/hapus di tampilan mengikuti rules: Papa/Mama semua,
       Arkan hanya miliknya dan Adek; semua boleh melihat semua.
-- [ ] Riwayat lengkap di tab Transaksi: cari kata, filter anggota,
+- [x] Riwayat lengkap di tab Transaksi: cari kata, filter anggota,
       kategori, jenis, rentang tanggal, urut terbaru.
-- [ ] Form tambah/ubah baru: pilihan Masuk/Keluar besar, nominal format
+- [x] Form tambah/ubah baru: pilihan Masuk/Keluar besar, nominal format
       ribuan otomatis, pemilik, grid kategori ikon, catatan singkat,
       tanggal bawaan hari ini, placeholder pendek.
 
