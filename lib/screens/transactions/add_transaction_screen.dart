@@ -805,12 +805,14 @@ class _FormRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
+              flex: 2,
               child: Text(
                 label,
                 style: const TextStyle(fontSize: 14, color: DuitColors.muted),
               ),
             ),
             Flexible(
+              flex: 3,
               child: Text(
                 value,
                 maxLines: 1,
