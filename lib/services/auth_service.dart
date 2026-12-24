@@ -80,6 +80,7 @@ class AuthService {
         'role': MemberRole.parent.name, // Enum name
         'color': DefaultColors.parent,
         'userId': uid,
+        'openingBalance': 0,
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });

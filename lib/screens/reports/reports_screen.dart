@@ -393,7 +393,7 @@ class ReportsScreen extends ConsumerWidget {
   }) {
     var total = 0;
     for (final t in periodTx) {
-      if (t.forMemberId == memberId && t.isIncome == income) {
+      if (t.forMemberId == memberId && (income ? t.isIncome : t.isExpense)) {
         total += t.amount;
       }
     }

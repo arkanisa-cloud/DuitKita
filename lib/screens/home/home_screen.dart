@@ -5,17 +5,17 @@ import '../../core/duit_icons.dart';
 import '../../core/enums.dart';
 import '../../core/money.dart';
 import '../../core/transaction_logic.dart';
-import '../../providers/analytics_provider.dart' show balanceOf;
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
+import '../family/member_detail_screen.dart';
 import '../transactions/add_transaction_screen.dart';
 import '../transactions/transaction_detail_screen.dart';
 import '../transactions/transaction_widgets.dart';
 
-/// Dashboard acuan 01: saldo keluarga satu fokus, shortcut, saldo
-/// anggota, transaksi terakhir. Saldo awal & transfer menyusul Malam 3,
-/// jadi saldo di sini murni pemasukan dikurangi pengeluaran tercatat.
+/// Dashboard acuan 01: saldo keluarga satu fokus (saldo awal semua
+/// anggota + pemasukan − pengeluaran; transfer tidak mengubah total),
+/// shortcut, saldo anggota, transaksi terakhir.
 class HomeScreen extends ConsumerWidget {
   final VoidCallback onOpenTransactions;
   final VoidCallback onOpenReports;
@@ -74,7 +74,7 @@ class HomeScreen extends ConsumerWidget {
               .where((t) => t.isIncome)
               .fold(0, (sum, t) => sum + t.amount);
           final monthExpense = monthTx
-              .where((t) => !t.isIncome)
+              .where((t) => t.isExpense)
               .fold(0, (sum, t) => sum + t.amount);
           final sorted = [...transactions]
             ..sort((a, b) {
@@ -166,7 +166,9 @@ class HomeScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              formatRupiah(balanceOf(transactions)),
+                              formatRupiah(
+                                familyBalance(members, transactions),
+                              ),
                               style: const TextStyle(
                                 fontSize: 34,
                                 fontWeight: FontWeight.w700,
@@ -213,12 +215,13 @@ class HomeScreen extends ConsumerWidget {
                     child: _Shortcut(
                       icon: DuitIconKind.swap,
                       label: 'Transfer',
-                      onTap: () => _soon(
+                      onTap: () => Navigator.push(
                         context,
-                        'Transfer segera hadir',
-                        'Pindah uang antaranggota sedang disiapkan. '
-                            'Sementara, catat sebagai pengeluaran dan '
-                            'pemasukan biasa.',
+                        MaterialPageRoute(
+                          builder: (_) => const AddTransactionScreen(
+                            initialType: TransactionType.transfer,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -309,11 +312,15 @@ class HomeScreen extends ConsumerWidget {
                   itemCount: members.length,
                   itemBuilder: (context, index) {
                     final member = members[index];
-                    final balance = balanceOf(
-                      transactions.where((t) => t.forMemberId == member.id),
-                    );
+                    final balance = memberBalance(member, transactions);
                     return InkWell(
-                      onTap: onOpenFamily,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              MemberDetailScreen(memberId: member.id),
+                        ),
+                      ),
                       borderRadius: BorderRadius.circular(20),
                       child: DuitCard(
                         padding: const EdgeInsets.fromLTRB(16, 11, 12, 7),
@@ -425,14 +432,25 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         TransactionRow(
                           transaction: recent[i],
-                          categoryName:
-                              categories
-                                  .where((c) => c.id == recent[i].categoryId)
-                                  .firstOrNull
-                                  ?.name ??
-                              recent[i].title,
+                          categoryName: recent[i].isTransfer
+                              ? 'Transfer'
+                              : categories
+                                        .where(
+                                          (c) => c.id == recent[i].categoryId,
+                                        )
+                                        .firstOrNull
+                                        ?.name ??
+                                    recent[i].title,
                           owner: members
-                              .where((m) => m.id == recent[i].forMemberId)
+                              .where(
+                                (m) =>
+                                    m.id ==
+                                    (recent[i].fromMemberId ??
+                                        recent[i].forMemberId),
+                              )
+                              .firstOrNull,
+                          counterparty: members
+                              .where((m) => m.id == recent[i].toMemberId)
                               .firstOrNull,
                           recorder: user == null
                               ? 'Keluarga'

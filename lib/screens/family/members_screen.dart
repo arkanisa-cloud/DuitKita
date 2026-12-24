@@ -9,12 +9,14 @@ import '../../core/enums.dart';
 import '../../models/member_model.dart';
 import '../../core/exceptions.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/analytics_provider.dart' show balanceOf;
+import '../../core/transaction_logic.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../settings/category_settings_screen.dart';
 import '../settings/profile_screen.dart';
 import '../../services/invite_service.dart';
+import '../../services/member_service.dart';
+import 'member_detail_screen.dart';
 
 /// Provider lokal untuk memanggil InviteService
 final inviteServiceProvider = Provider<InviteService>((ref) {
@@ -117,6 +119,130 @@ class MembersScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _addMember(
+    BuildContext context,
+    WidgetRef ref,
+    String familyId,
+  ) async {
+    final nameController = TextEditingController();
+    final balanceController = TextEditingController();
+    var role = MemberRole.child;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => AlertDialog(
+          title: const Text('Tambah anggota'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Untuk profil tanpa akun, misalnya Adek. Anggota yang '
+                  'punya akun gabung lewat kode undangan.',
+                  style: TextStyle(fontSize: 14, color: DuitColors.muted),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama panggilan',
+                    hintText: 'Adek',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Peran',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final option in MemberRole.values)
+                      ChoiceChip(
+                        label: Text(switch (option) {
+                          MemberRole.parent => 'Orang tua',
+                          MemberRole.sibling => 'Kakak',
+                          MemberRole.child => 'Adek (tanpa akun)',
+                        }),
+                        selected: role == option,
+                        onSelected: (_) => setSheetState(() => role = option),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: balanceController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'Saldo awal (Rp, boleh kosong)',
+                    hintText: '0',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Tambah'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || !context.mounted) return;
+    final name = nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Isi nama panggilannya dulu ya.')),
+      );
+      return;
+    }
+    try {
+      await MemberService().addMember(
+        familyId: familyId,
+        name: name,
+        role: role,
+        color: switch (name.toLowerCase()) {
+          'papa' => '#1D6FB8',
+          'mama' => '#B84A6B',
+          'kakak' => '#2E7D5B',
+          'adek' => '#9C5E10',
+          _ => switch (role) {
+            MemberRole.parent => '#1D6FB8',
+            MemberRole.sibling => '#2E7D5B',
+            MemberRole.child => '#9C5E10',
+          },
+        },
+        openingBalance: int.tryParse(balanceController.text) ?? 0,
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$name ditambahkan.')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, fallback: 'Gagal menambah. Coba lagi.'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -183,7 +309,7 @@ class MembersScreen extends ConsumerWidget {
           onAction: () => ref.invalidate(membersProvider),
         ),
         data: (members) {
-          final total = balanceOf(transactions);
+          final total = familyBalance(members, transactions);
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
             children: [
@@ -213,56 +339,90 @@ class MembersScreen extends ConsumerWidget {
                             indent: 62,
                             color: DuitColors.divider,
                           ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          child: Row(
-                            children: [
-                              MemberAvatar(member: members[i], radius: 24),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      members[i].name,
-                                      style: const TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w700,
-                                        color: DuitColors.ink,
+                        InkWell(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  MemberDetailScreen(memberId: members[i].id),
+                            ),
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            child: Row(
+                              children: [
+                                MemberAvatar(member: members[i], radius: 24),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        members[i].name,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
+                                          color: DuitColors.ink,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _roleLabel(members[i], userDoc?.memberId),
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DuitColors.muted,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _roleLabel(
+                                          members[i],
+                                          userDoc?.memberId,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: DuitColors.muted,
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                formatRupiah(
-                                  balanceOf(
-                                    transactions.where(
-                                      (t) => t.forMemberId == members[i].id,
-                                    ),
+                                    ],
                                   ),
                                 ),
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: DuitColors.ink,
+                                Text(
+                                  formatRupiah(
+                                    memberBalance(members[i], transactions),
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: DuitColors.ink,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
+              if (isParent) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: DuitColors.blue,
+                      minimumSize: const Size.fromHeight(56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    onPressed: userDoc?.familyId == null
+                        ? null
+                        : () => _addMember(context, ref, userDoc!.familyId!),
+                    icon: const DuitIcon(
+                      DuitIconKind.plus,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    label: const Text('Tambah anggota'),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               const Text(
                 'Kelola',

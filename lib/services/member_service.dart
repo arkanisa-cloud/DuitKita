@@ -69,6 +69,7 @@ class MemberService {
     required String name,
     required MemberRole role, // Use Enum
     required String color,
+    int openingBalance = 0,
   }) async {
     try {
       final ref = _membersCol(familyId).doc();
@@ -76,6 +77,7 @@ class MemberService {
         'name': name,
         'role': role.name,
         'color': color,
+        'openingBalance': openingBalance,
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });

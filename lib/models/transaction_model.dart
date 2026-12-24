@@ -8,9 +8,14 @@ class TransactionModel {
 
   /// Bilangan bulat rupiah.
   final int amount;
-  final TransactionType type; // 'income' | 'expense'
+  final TransactionType type; // 'income' | 'expense' | 'transfer'
   final String categoryId;
   final String forMemberId;
+
+  /// Transfer saja: pengirim dan penerima. forMemberId diisi pengirim
+  /// agar hak ubah/hapus rules lama tetap berlaku. Kosong di data lama.
+  final String? fromMemberId;
+  final String? toMemberId;
   final String createdBy; // Firebase Auth UID
   final String? createdByMemberId; // Anggota pencatat, untuk ditampilkan
   final DateTime date; // DateTime, stored as Timestamp
@@ -25,6 +30,8 @@ class TransactionModel {
     required this.type,
     required this.categoryId,
     required this.forMemberId,
+    this.fromMemberId,
+    this.toMemberId,
     required this.createdBy,
     this.createdByMemberId,
     required this.date,
@@ -35,6 +42,7 @@ class TransactionModel {
 
   bool get isIncome => type == TransactionType.income;
   bool get isExpense => type == TransactionType.expense;
+  bool get isTransfer => type == TransactionType.transfer;
 
   factory TransactionModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
@@ -49,6 +57,8 @@ class TransactionModel {
       ),
       categoryId: data['categoryId'] as String? ?? '',
       forMemberId: data['forMemberId'] as String? ?? '',
+      fromMemberId: data['fromMemberId'] as String?,
+      toMemberId: data['toMemberId'] as String?,
       createdBy: data['createdBy'] as String? ?? '',
       createdByMemberId: data['createdByMemberId'] as String?,
       date: (data['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -65,6 +75,8 @@ class TransactionModel {
       'type': type.name,
       'categoryId': categoryId,
       'forMemberId': forMemberId,
+      'fromMemberId': fromMemberId,
+      'toMemberId': toMemberId,
       'createdBy': createdBy,
       'createdByMemberId': createdByMemberId,
       'date': Timestamp.fromDate(date), // Store date as Timestamp

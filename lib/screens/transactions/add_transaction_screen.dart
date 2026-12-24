@@ -27,7 +27,15 @@ class AddTransactionScreen extends ConsumerStatefulWidget {
   /// Pemilik awal, mis. dari shortcut "Catat Adek" di dashboard.
   final String? initialMemberId;
 
-  const AddTransactionScreen({super.key, this.existing, this.initialMemberId});
+  /// Jenis awal, mis. transfer dari shortcut dashboard.
+  final TransactionType? initialType;
+
+  const AddTransactionScreen({
+    super.key,
+    this.existing,
+    this.initialMemberId,
+    this.initialType,
+  });
 
   @override
   ConsumerState<AddTransactionScreen> createState() =>
@@ -41,6 +49,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   late TransactionType _type;
   String? _categoryId;
   String? _memberId;
+  String? _fromId;
+  String? _toId;
+  bool _walletSeeded = false;
   late DateTime _date;
   late String _wallet;
   bool _saving = false;
@@ -52,9 +63,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   void initState() {
     super.initState();
     final existing = widget.existing;
-    _type = existing?.type ?? TransactionType.expense;
+    _type = existing?.type ?? widget.initialType ?? TransactionType.expense;
     _categoryId = existing?.categoryId;
     _memberId = existing?.forMemberId ?? widget.initialMemberId;
+    _fromId = existing?.fromMemberId;
+    _toId = existing?.toMemberId;
     _date = existing?.date ?? DateTime.now();
     _wallet = (existing?.wallet.isNotEmpty ?? false)
         ? existing!.wallet
@@ -143,11 +156,20 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       setState(() => _errorText = 'Isi jumlahnya dulu ya.');
       return;
     }
-    if (category == null) {
+    final isTransfer = _type == TransactionType.transfer;
+    if (isTransfer && (_fromId == null || _toId == null)) {
+      setState(() => _errorText = 'Pilih pengirim dan penerimanya dulu ya.');
+      return;
+    }
+    if (isTransfer && _fromId == _toId) {
+      setState(() => _errorText = 'Pengirim dan penerima tidak boleh sama ya.');
+      return;
+    }
+    if (!isTransfer && category == null) {
       setState(() => _errorText = 'Pilih kategorinya dulu ya.');
       return;
     }
-    if (memberId == null) {
+    if (!isTransfer && memberId == null) {
       setState(() => _errorText = 'Pilih untuk siapa dulu ya.');
       return;
     }
@@ -170,11 +192,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           familyId: user!.familyId!,
           transactionId: widget.existing!.id,
           data: {
-            'title': category.name,
+            'title': isTransfer ? 'Transfer' : category!.name,
             'amount': amount,
             'type': _type,
-            'categoryId': category.id,
-            'forMemberId': memberId,
+            'categoryId': isTransfer ? '' : category!.id,
+            // forMemberId = pengirim, agar hak rules lama tetap berlaku.
+            'forMemberId': isTransfer ? _fromId : memberId,
+            'fromMemberId': isTransfer ? _fromId : null,
+            'toMemberId': isTransfer ? _toId : null,
             'note': _noteController.text.trim(),
             'wallet': _wallet,
             'date': _date,
@@ -183,11 +208,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       } else {
         await service.createTransaction(
           familyId: user!.familyId!,
-          title: category.name,
+          title: isTransfer ? 'Transfer' : category!.name,
           amount: amount,
           type: _type,
-          categoryId: category.id,
-          forMemberId: memberId,
+          categoryId: isTransfer ? '' : category!.id,
+          forMemberId: isTransfer ? _fromId! : memberId!,
+          fromMemberId: isTransfer ? _fromId : null,
+          toMemberId: isTransfer ? _toId : null,
           date: _date,
           note: _noteController.text.trim(),
           wallet: _wallet,
@@ -198,7 +225,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            _isEdit ? 'Perubahan tersimpan.' : 'Transaksi tersimpan.',
+            _isEdit
+                ? 'Perubahan tersimpan.'
+                : isTransfer
+                ? 'Transfer tersimpan.'
+                : 'Transaksi tersimpan.',
           ),
         ),
       );
@@ -220,6 +251,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final user = ref.watch(currentUserDocProvider).value;
     final membersAsync = ref.watch(membersProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
+    if (!_isEdit && !_walletSeeded) {
+      final last = lastWallet(ref.watch(transactionsProvider).value ?? []);
+      if (_walletOptions.contains(last)) _wallet = last;
+      _walletSeeded = true;
+    }
 
     return Scaffold(
       backgroundColor: DuitColors.background,
@@ -230,7 +266,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         foregroundColor: DuitColors.ink,
         elevation: 0,
         title: Text(
-          _isEdit ? 'Ubah transaksi' : 'Tambah transaksi',
+          _type == TransactionType.transfer
+              ? (_isEdit ? 'Ubah transfer' : 'Transfer antaranggota')
+              : (_isEdit ? 'Ubah transaksi' : 'Tambah transaksi'),
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
@@ -322,6 +360,16 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   _errorText = null;
                 }),
               ),
+              _TypeSegment(
+                label: 'Transfer',
+                icon: DuitIconKind.swap,
+                activeColor: DuitColors.blue,
+                selected: _type == TransactionType.transfer,
+                onTap: () => setState(() {
+                  _type = TransactionType.transfer;
+                  _errorText = null;
+                }),
+              ),
             ],
           ),
         ),
@@ -387,9 +435,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ],
         ),
         const SizedBox(height: 22),
-        const Text(
-          'Untuk siapa?',
-          style: TextStyle(
+        Text(
+          _type == TransactionType.transfer ? 'Dari siapa?' : 'Untuk siapa?',
+          style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.2,
@@ -415,71 +463,118 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                           ref.read(currentUserDocProvider).value?.memberId
                       ? 'Saya (${member.name})'
                       : member.name,
-                  selected: member.id == selectedMemberId,
+                  selected: _type == TransactionType.transfer
+                      ? member.id == _fromId
+                      : member.id == selectedMemberId,
                   onTap: () => setState(() {
-                    _memberId = member.id;
+                    if (_type == TransactionType.transfer) {
+                      _fromId = member.id;
+                      if (_toId == member.id) _toId = null;
+                    } else {
+                      _memberId = member.id;
+                    }
                     _errorText = null;
                   }),
                 ),
             ],
           ),
-        const SizedBox(height: 22),
-        const Text(
-          'Kategori',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-            color: DuitColors.ink,
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (categories.isEmpty)
+        if (_type == TransactionType.transfer) ...[
+          const SizedBox(height: 18),
           const Text(
-            'Belum ada kategori untuk jenis ini. Buat lewat Kustom di bawah.',
-            style: TextStyle(fontSize: 14, color: DuitColors.muted),
-          )
-        else
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 80 / 76,
+            'Ke siapa?',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: DuitColors.ink,
             ),
-            itemCount: categories.length + 1,
-            itemBuilder: (context, index) {
-              if (index == categories.length) {
-                return _CategoryChoice(
-                  label: 'Kustom',
-                  initial: '+',
-                  color: DuitColors.blue,
-                  selected: false,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CategorySettingsScreen(),
-                    ),
-                  ),
-                );
-              }
-              final category = categories[index];
-              return _CategoryChoice(
-                label: category.name,
-                initial: category.name.isEmpty
-                    ? '?'
-                    : category.name[0].toUpperCase(),
-                color: parseHexColor(category.color),
-                selected: category.id == _categoryId,
-                onTap: () => setState(() {
-                  _categoryId = category.id;
-                  _errorText = null;
-                }),
-              );
-            },
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final member in allowedMembers.where((m) => m.id != _fromId))
+                _MemberChoice(
+                  member: member,
+                  label:
+                      member.id ==
+                          ref.read(currentUserDocProvider).value?.memberId
+                      ? 'Saya (${member.name})'
+                      : member.name,
+                  selected: member.id == _toId,
+                  onTap: () => setState(() {
+                    _toId = member.id;
+                    _errorText = null;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Transfer tidak dihitung pemasukan atau pengeluaran keluarga.',
+            style: TextStyle(fontSize: 13, color: DuitColors.muted),
+          ),
+        ],
+        if (_type != TransactionType.transfer) ...[
+          const SizedBox(height: 22),
+          const Text(
+            'Kategori',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: DuitColors.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (categories.isEmpty)
+            const Text(
+              'Belum ada kategori untuk jenis ini. Buat lewat Kustom di bawah.',
+              style: TextStyle(fontSize: 14, color: DuitColors.muted),
+            )
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 80 / 76,
+              ),
+              itemCount: categories.length + 1,
+              itemBuilder: (context, index) {
+                if (index == categories.length) {
+                  return _CategoryChoice(
+                    label: 'Kustom',
+                    initial: '+',
+                    color: DuitColors.blue,
+                    selected: false,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const CategorySettingsScreen(),
+                      ),
+                    ),
+                  );
+                }
+                final category = categories[index];
+                return _CategoryChoice(
+                  label: category.name,
+                  initial: category.name.isEmpty
+                      ? '?'
+                      : category.name[0].toUpperCase(),
+                  color: parseHexColor(category.color),
+                  selected: category.id == _categoryId,
+                  onTap: () => setState(() {
+                    _categoryId = category.id;
+                    _errorText = null;
+                  }),
+                );
+              },
+            ),
+        ],
         const SizedBox(height: 16),
         DuitCard(
           child: Column(
@@ -589,7 +684,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     color: Colors.white,
                   ),
                 )
-              : Text(_isEdit ? 'Simpan perubahan' : 'Simpan transaksi'),
+              : Text(
+                  _isEdit
+                      ? 'Simpan perubahan'
+                      : _type == TransactionType.transfer
+                      ? 'Simpan transfer'
+                      : 'Simpan transaksi',
+                ),
         ),
       ],
     );
@@ -638,12 +739,16 @@ class _TypeSegment extends StatelessWidget {
             children: [
               DuitIcon(icon, size: 16, color: color, strokeWidth: 2.2),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: color,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
                 ),
               ),
             ],

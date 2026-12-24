@@ -94,6 +94,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       onSelected: (_) =>
                           setSheetState(() => type = TransactionType.income),
                     ),
+                    ChoiceChip(
+                      label: const Text('Transfer'),
+                      selected: type == TransactionType.transfer,
+                      onSelected: (_) =>
+                          setSheetState(() => type = TransactionType.transfer),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -384,18 +390,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 ),
                               TransactionRow(
                                 transaction: entry.value[i],
-                                categoryName:
-                                    categories
-                                        .where(
-                                          (c) =>
-                                              c.id == entry.value[i].categoryId,
-                                        )
-                                        .firstOrNull
-                                        ?.name ??
-                                    entry.value[i].title,
+                                categoryName: entry.value[i].isTransfer
+                                    ? 'Transfer'
+                                    : categories
+                                              .where(
+                                                (c) =>
+                                                    c.id ==
+                                                    entry.value[i].categoryId,
+                                              )
+                                              .firstOrNull
+                                              ?.name ??
+                                          entry.value[i].title,
                                 owner: members
                                     .where(
-                                      (m) => m.id == entry.value[i].forMemberId,
+                                      (m) =>
+                                          m.id ==
+                                          (entry.value[i].fromMemberId ??
+                                              entry.value[i].forMemberId),
+                                    )
+                                    .firstOrNull,
+                                counterparty: members
+                                    .where(
+                                      (m) => m.id == entry.value[i].toMemberId,
                                     )
                                     .firstOrNull,
                                 recorder: recorderName(

@@ -8,6 +8,10 @@ class MemberModel {
   final MemberRole role; // 'parent' | 'sibling' | 'child'
   final String color; // '#HEX'
   final String? userId; // UID akun login, kosong untuk profil tanpa akun
+
+  /// Saldo awal rupiah: titik mulai, bukan pemasukan bulan berjalan.
+  /// Data lama tanpa field ini terbaca 0.
+  final int openingBalance;
   final bool isActive;
   final DateTime? createdAt; // Nullable, handled by serverTimestamp
 
@@ -17,6 +21,7 @@ class MemberModel {
     required this.role,
     required this.color,
     this.userId,
+    this.openingBalance = 0,
     this.isActive = true,
     this.createdAt,
   });
@@ -36,6 +41,7 @@ class MemberModel {
       ),
       color: data['color'] as String? ?? '#4CAF50',
       userId: data['userId'] as String?,
+      openingBalance: (data['openingBalance'] as num?)?.round() ?? 0,
       isActive: data['isActive'] as bool? ?? true,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     );
@@ -47,6 +53,7 @@ class MemberModel {
       'role': role.name,
       'color': color,
       'userId': userId,
+      'openingBalance': openingBalance,
       'isActive': isActive,
       // createdAt is handled by serverTimestamp in service layer
     };

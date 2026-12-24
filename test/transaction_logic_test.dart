@@ -5,13 +5,20 @@ import 'package:duitkita/models/transaction_model.dart';
 import 'package:duitkita/models/user_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-MemberModel member(String id, String name, MemberRole role, {String? userId}) {
+MemberModel member(
+  String id,
+  String name,
+  MemberRole role, {
+  String? userId,
+  int openingBalance = 0,
+}) {
   return MemberModel(
     id: id,
     name: name,
     role: role,
     color: '#1565C0',
     userId: userId,
+    openingBalance: openingBalance,
   );
 }
 
@@ -25,18 +32,25 @@ TransactionModel tx({
   TransactionType type = TransactionType.expense,
   DateTime? date,
   String note = '',
+  String? fromMemberId,
+  String? toMemberId,
+  String wallet = '',
+  int amount = 50000,
 }) {
   return TransactionModel(
     id: id,
     title: title,
-    amount: 50000,
+    amount: amount,
     type: type,
     categoryId: categoryId,
     forMemberId: forMemberId,
     createdBy: createdBy,
     createdByMemberId: createdByMemberId,
+    fromMemberId: fromMemberId,
+    toMemberId: toMemberId,
     date: date ?? DateTime(2026, 12, 24),
     note: note,
+    wallet: wallet,
   );
 }
 
@@ -190,6 +204,94 @@ void main() {
       ]);
       expect(groups.length, 2);
       expect(groups[DateTime(2026, 12, 24)]!.length, 2);
+    });
+  });
+
+  group('transfer dan saldo', () {
+    final papaAwal = member(
+      'papa',
+      'Papa',
+      MemberRole.parent,
+      userId: 'uid-papa',
+      openingBalance: 1000000,
+    );
+    final adekAwal = member(
+      'adek',
+      'Adek',
+      MemberRole.child,
+      openingBalance: 100000,
+    );
+    final kakakAwal = member(
+      'kakak',
+      'Kakak',
+      MemberRole.sibling,
+      userId: 'uid-kakak',
+      openingBalance: 200000,
+    );
+    final keluarga = [papaAwal, kakakAwal, adekAwal];
+    final transfer = tx(
+      id: 't1',
+      title: 'Transfer',
+      categoryId: '',
+      forMemberId: 'papa',
+      fromMemberId: 'papa',
+      toMemberId: 'adek',
+      type: TransactionType.transfer,
+      amount: 300000,
+    );
+
+    test('transfer Papa ke Adek: saldo keduanya berubah, total tetap', () {
+      expect(memberBalance(papaAwal, [transfer]), 700000);
+      expect(memberBalance(adekAwal, [transfer]), 400000);
+      expect(familyBalance(keluarga, [transfer]), 1300000);
+      expect(familyBalance(keluarga, []), 1300000);
+    });
+
+    test('saldo awal bukan pemasukan; total = awal + masuk - keluar', () {
+      final gaji = tx(
+        id: 'g',
+        forMemberId: 'papa',
+        type: TransactionType.income,
+        amount: 5000000,
+      );
+      final belanja = tx(id: 'b', forMemberId: 'adek', amount: 50000);
+      expect(
+        familyBalance(keluarga, [gaji, belanja, transfer]),
+        1300000 + 5000000 - 50000,
+      );
+      expect(memberBalance(adekAwal, [belanja, transfer]), 350000);
+    });
+
+    test('hak transfer Kakak hanya dirinya dan Adek', () {
+      expect(canTransfer(kakakUser, kakak, adek), isTrue);
+      expect(canTransfer(kakakUser, adek, kakak), isTrue);
+      expect(canTransfer(kakakUser, papa, adek), isFalse);
+      expect(canTransfer(kakakUser, kakak, papa), isFalse);
+      expect(canTransfer(papaUser, papa, adek), isTrue);
+      expect(canTransfer(papaUser, papa, papa), isFalse);
+      expect(canModifyTransaction(kakakUser, transfer, members), isFalse);
+    });
+
+    test('filter anggota menangkap kedua ujung transfer', () {
+      final hasil = filterTransactions(
+        [transfer],
+        filter: const TransactionFilter(memberId: 'adek'),
+        categoryNames: const {},
+        memberNames: const {'papa': 'Papa', 'adek': 'Adek'},
+      );
+      expect(hasil.map((t) => t.id), ['t1']);
+    });
+
+    test('sumber dana terakhir jadi bawaan', () {
+      expect(
+        lastWallet([
+          tx(id: 'a', wallet: 'Tunai', date: DateTime(2026, 12, 20)),
+          tx(id: 'b', wallet: 'Bank', date: DateTime(2026, 12, 24)),
+          tx(id: 'c', date: DateTime(2026, 12, 25)),
+        ]),
+        'Bank',
+      );
+      expect(lastWallet([]), '');
     });
   });
 }

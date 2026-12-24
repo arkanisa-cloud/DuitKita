@@ -38,11 +38,14 @@ class AnalyticsData {
   });
 }
 
-/// Saldo dari sekumpulan transaksi: pemasukan dikurangi pengeluaran.
+/// Pemasukan dikurangi pengeluaran; transfer tidak dihitung.
+/// Saldo anggota/keluarga yang utuh ada di transaction_logic
+/// (memberBalance/familyBalance, termasuk saldo awal).
 int balanceOf(Iterable<TransactionModel> transactions) {
   var total = 0;
   for (final t in transactions) {
-    total += t.isIncome ? t.amount : -t.amount;
+    if (t.isIncome) total += t.amount;
+    if (t.isExpense) total -= t.amount;
   }
   return total;
 }
@@ -66,7 +69,8 @@ AnalyticsData summarizeTransactions(
   for (final t in filtered) {
     if (t.isIncome) {
       totalIncome += t.amount;
-    } else {
+    } else if (t.isExpense) {
+      // Transfer bukan pengeluaran keluarga.
       totalExpense += t.amount;
       categoryBreakdown[t.categoryId] =
           (categoryBreakdown[t.categoryId] ?? 0) + t.amount;
@@ -85,6 +89,7 @@ AnalyticsData summarizeTransactions(
       },
   };
   for (final t in filtered) {
+    if (t.isTransfer) continue;
     final key = DateTime(t.date.year, t.date.month, t.date.day);
     final day = dailyTrends[key];
     if (day == null) continue;

@@ -25,6 +25,8 @@ class TransactionService {
     'type',
     'categoryId',
     'forMemberId',
+    'fromMemberId',
+    'toMemberId',
     'note',
     'wallet',
     'date',
@@ -48,6 +50,8 @@ class TransactionService {
     required TransactionType type,
     required String categoryId,
     required String forMemberId,
+    String? fromMemberId,
+    String? toMemberId,
     required DateTime date,
     String? note,
     String wallet = '',
@@ -67,6 +71,8 @@ class TransactionService {
         'type': type.name, // Enum name
         'categoryId': categoryId,
         'forMemberId': forMemberId,
+        'fromMemberId': fromMemberId,
+        'toMemberId': toMemberId,
         'createdBy': uid,
         'createdByMemberId': createdByMemberId,
         'date': Timestamp.fromDate(date), // Date as Timestamp

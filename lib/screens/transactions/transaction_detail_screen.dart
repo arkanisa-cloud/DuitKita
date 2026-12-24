@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/category_icons.dart';
+import '../../core/duit_icons.dart';
 import '../../core/exceptions.dart';
 import '../../core/money.dart';
 import '../../core/transaction_logic.dart';
@@ -63,10 +64,19 @@ class TransactionDetailScreen extends ConsumerWidget {
           final owner = members
               .where((m) => m.id == transaction.forMemberId)
               .firstOrNull;
-          final categoryName = category?.name ?? transaction.title;
+          final fromMember = members
+              .where((m) => m.id == transaction.fromMemberId)
+              .firstOrNull;
+          final toMember = members
+              .where((m) => m.id == transaction.toMemberId)
+              .firstOrNull;
+          final categoryName = transaction.isTransfer
+              ? 'Transfer'
+              : category?.name ?? transaction.title;
           final categoryColor = parseHexColor(category?.color ?? '#1565C0');
           final canModify = canModifyTransaction(user, transaction, members);
           final isIncome = transaction.isIncome;
+          final isTransfer = transaction.isTransfer;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
@@ -83,16 +93,22 @@ class TransactionDetailScreen extends ConsumerWidget {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: Text(
-                        categoryName.isEmpty
-                            ? '?'
-                            : categoryName[0].toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: categoryColor,
-                        ),
-                      ),
+                      child: isTransfer
+                          ? const DuitIcon(
+                              DuitIconKind.swap,
+                              size: 26,
+                              color: DuitColors.blue,
+                            )
+                          : Text(
+                              categoryName.isEmpty
+                                  ? '?'
+                                  : categoryName[0].toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                color: categoryColor,
+                              ),
+                            ),
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -106,18 +122,26 @@ class TransactionDetailScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      isIncome ? 'Pemasukan' : 'Pengeluaran',
+                      isTransfer
+                          ? 'Transfer antaranggota'
+                          : isIncome
+                          ? 'Pemasukan'
+                          : 'Pengeluaran',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
-                        color: isIncome
+                        color: isTransfer
+                            ? DuitColors.blue
+                            : isIncome
                             ? DuitColors.income
                             : DuitColors.expense,
                       ),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '${isIncome ? '+' : '-'}${formatRupiah(transaction.amount)}',
+                      isTransfer
+                          ? formatRupiah(transaction.amount)
+                          : '${isIncome ? '+' : '-'}${formatRupiah(transaction.amount)}',
                       style: const TextStyle(
                         fontSize: 34,
                         fontWeight: FontWeight.w700,
@@ -127,13 +151,29 @@ class TransactionDetailScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 17),
                     const Divider(height: 1, color: DuitColors.divider),
-                    _DetailRow(
-                      label: 'Untuk',
-                      value: owner?.name ?? 'Keluarga',
-                      trailing: owner == null
-                          ? null
-                          : MemberAvatar(member: owner, radius: 14),
-                    ),
+                    if (isTransfer) ...[
+                      _DetailRow(
+                        label: 'Dari',
+                        value: fromMember?.name ?? 'Keluarga',
+                        trailing: fromMember == null
+                            ? null
+                            : MemberAvatar(member: fromMember, radius: 14),
+                      ),
+                      _DetailRow(
+                        label: 'Ke',
+                        value: toMember?.name ?? 'Keluarga',
+                        trailing: toMember == null
+                            ? null
+                            : MemberAvatar(member: toMember, radius: 14),
+                      ),
+                    ] else
+                      _DetailRow(
+                        label: 'Untuk',
+                        value: owner?.name ?? 'Keluarga',
+                        trailing: owner == null
+                            ? null
+                            : MemberAvatar(member: owner, radius: 14),
+                      ),
                     _DetailRow(
                       label: 'Dicatat oleh',
                       value: recorderName(transaction, members, user),
@@ -228,7 +268,9 @@ class TransactionDetailScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  owner?.id == user.memberId
+                  isTransfer
+                      ? 'Kamu bisa mengubah transfer ini sesuai hakmu.'
+                      : owner?.id == user.memberId
                       ? 'Kamu bisa mengubah transaksi ini karena milikmu.'
                       : 'Kamu bisa mengubah transaksi ini karena milik ${owner?.name ?? 'keluarga'}.',
                   textAlign: TextAlign.center,
@@ -236,7 +278,9 @@ class TransactionDetailScreen extends ConsumerWidget {
                 ),
               ] else
                 Text(
-                  'Transaksi ini milik ${owner?.name ?? 'keluarga'}. Hanya Papa dan Mama yang bisa mengubahnya.',
+                  isTransfer
+                      ? 'Transfer ini melibatkan ${fromMember?.name ?? 'keluarga'} dan ${toMember?.name ?? 'keluarga'}. Hanya Papa dan Mama yang bisa mengubahnya.'
+                      : 'Transaksi ini milik ${owner?.name ?? 'keluarga'}. Hanya Papa dan Mama yang bisa mengubahnya.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13, color: DuitColors.muted),
                 ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/duit_icons.dart';
 import '../../core/duit_theme.dart';
+import '../../core/money.dart';
 import '../../models/member_model.dart';
 import '../../models/transaction_model.dart';
 
@@ -14,6 +15,9 @@ class TransactionRow extends StatelessWidget {
   final TransactionModel transaction;
   final String categoryName;
   final MemberModel? owner;
+
+  /// Transfer saja: penerima (owner adalah pengirim).
+  final MemberModel? counterparty;
   final String recorder;
   final String? dateLabel;
   final bool categoryIcon;
@@ -24,6 +28,7 @@ class TransactionRow extends StatelessWidget {
     required this.transaction,
     required this.categoryName,
     required this.owner,
+    this.counterparty,
     required this.recorder,
     this.dateLabel,
     this.categoryIcon = false,
@@ -33,12 +38,19 @@ class TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIncome = transaction.isIncome;
+    final isTransfer = transaction.isTransfer;
     final ownerName = owner?.name ?? 'Keluarga';
-    final parts = [
-      ownerName,
-      if (recorder != ownerName) 'dicatat $recorder',
-      ?dateLabel,
-    ];
+    final parts = isTransfer
+        ? [
+            '$ownerName → ${counterparty?.name ?? 'Keluarga'}',
+            if (recorder != ownerName) 'dicatat $recorder',
+            ?dateLabel,
+          ]
+        : [
+            ownerName,
+            if (recorder != ownerName) 'dicatat $recorder',
+            ?dateLabel,
+          ];
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
@@ -51,16 +63,26 @@ class TransactionRow extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: isIncome
+                  color: isTransfer
+                      ? const Color(0xFFE3EEFA)
+                      : isIncome
                       ? const Color(0xFFE6F4EA)
                       : const Color(0xFFFDECEC),
                   shape: BoxShape.circle,
                 ),
                 child: Center(
                   child: DuitIcon(
-                    isIncome ? DuitIconKind.arrowUp : DuitIconKind.arrowDown,
+                    isTransfer
+                        ? DuitIconKind.swap
+                        : isIncome
+                        ? DuitIconKind.arrowUp
+                        : DuitIconKind.arrowDown,
                     size: 20,
-                    color: isIncome ? DuitColors.income : DuitColors.expense,
+                    color: isTransfer
+                        ? DuitColors.blue
+                        : isIncome
+                        ? DuitColors.income
+                        : DuitColors.expense,
                     strokeWidth: 2.2,
                   ),
                 ),
@@ -103,11 +125,17 @@ class TransactionRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              signedRupiah(transaction.amount, isIncome: isIncome),
+              isTransfer
+                  ? formatRupiah(transaction.amount)
+                  : signedRupiah(transaction.amount, isIncome: isIncome),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: isIncome ? DuitColors.income : DuitColors.expense,
+                color: isTransfer
+                    ? DuitColors.blue
+                    : isIncome
+                    ? DuitColors.income
+                    : DuitColors.expense,
               ),
             ),
           ],
