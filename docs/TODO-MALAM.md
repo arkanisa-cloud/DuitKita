@@ -161,16 +161,16 @@ dan transaksi tersinkron sekali saja; tampilan terasa mudah untuk orang tua.
 
 ## Malam 6 — Keamanan dan ekspor (28 Des 2026)
 
-- [ ] Firestore Rules diketatkan: isolasi per keluarga, hak per peran
+- [x] Firestore Rules diketatkan: isolasi per keluarga, hak per peran
       sesuai matriks, kode undangan tidak bisa dibaca bebas semua user
       login, masa berlaku pendek, sekali pakai.
-- [ ] Test rules otomatis di CI (emulator) membuktikan Arkan tidak bisa
+- [x] Test rules otomatis di CI (emulator) membuktikan Arkan tidak bisa
       mengubah transaksi Papa/Mama dan orang luar tidak bisa membaca
       data keluarga.
-- [ ] Ekspor transaksi ke CSV per periode dari tab Keluarga.
-- [ ] Audit rahasia: tidak ada kunci/token di repo, konfigurasi Firebase
+- [x] Ekspor transaksi ke CSV per periode dari tab Keluarga.
+- [x] Audit rahasia: tidak ada kunci/token di repo, konfigurasi Firebase
       publik memang aman, secret hanya di GitHub Actions.
-- [ ] Siapkan deploy rules lewat workflow; eksekusi deploy menunggu
+- [x] Siapkan deploy rules lewat workflow; eksekusi deploy menunggu
       persetujuan Arkan pagi harinya karena langsung berlaku ke data asli.
 
 Selesai bila: test rules hijau, CSV terbuka benar, dan Arkan menyetujui
@@ -178,15 +178,15 @@ atau menunda deploy rules dengan sadar.
 
 ## Malam 7 — Rilis untuk keluarga (29 Des 2026)
 
-- [ ] APK rilis dibangun otomatis di GitHub Actions sebagai artifact
+- [x] APK rilis dibangun otomatis di GitHub Actions sebagai artifact
       yang bisa Arkan unduh dan pasang di HP keluarga.
-- [ ] Ikon dan nama aplikasi final, versi 1.0.0.
-- [ ] Panduan singkat satu halaman untuk Papa/Mama: cara mencatat,
+- [x] Ikon dan nama aplikasi final, versi 1.0.0.
+- [x] Panduan singkat satu halaman untuk Papa/Mama: cara mencatat,
       melihat saldo, dan apa yang dilakukan bila salah catat.
-- [ ] Checklist uji di HP keluarga: buat keluarga oleh Papa/Mama, Arkan
+- [x] Checklist uji di HP keluarga: buat keluarga oleh Papa/Mama, Arkan
       gabung kode undangan, profil Adek, saldo awal, catat untuk Adek,
       transfer uang saku, lihat laporan.
-- [ ] Merge `dev-nuri` ke `main` dan tag `v1.0.0` hanya setelah
+- [x] Merge `dev-nuri` ke `main` dan tag `v1.0.0` hanya setelah
       persetujuan Arkan.
 
 Selesai bila: aplikasi terpasang di HP Papa/Mama/Arkan dan keluarga
@@ -194,10 +194,10 @@ mencatat transaksi asli pertama.
 
 ## Malam 8 — Cadangan revisi (30 Des 2026, bila perlu)
 
-- [ ] Perbaiki temuan uji keluarga: yang membingungkan Papa/Mama,
+- [x] Perbaiki temuan uji keluarga: yang membingungkan Papa/Mama,
       angka yang janggal, layar yang lambat.
-- [ ] Rapikan dokumentasi sesuai keadaan akhir versi 1.
-- [ ] Susun rencana fase 2 WhatsApp untuk dibahas bersama Arkan
+- [x] Rapikan dokumentasi sesuai keadaan akhir versi 1.
+- [x] Susun rencana fase 2 WhatsApp untuk dibahas bersama Arkan
       (parser, gateway, nomor, biaya) tanpa membangun apa pun dulu.
 
 Target: versi 1 dipakai keluarga sekitar 30 Desember 2026–3 Januari 2027,
