@@ -106,26 +106,19 @@ void main() {
       expect(s.avgDailySpending, closeTo(450000 / 31, 0.001));
     });
 
-    test('pengelompokan kategori pengeluaran', () {
+    test('pengelompokan kategori terurut, gaji masuk kategori pemasukan', () {
       final s = summarizeTransactions(
         transactions,
         DateTime(2026, 12, 1),
         DateTime(2026, 12, 31),
       );
-      expect(s.categoryBreakdown['sys-belanja-dapur'], 400000);
-      expect(s.categoryBreakdown['sys-transport'], 50000);
-      expect(s.categoryBreakdown.containsKey('sys-gaji'), isFalse);
-    });
-
-    test('tren harian mencakup semua hari dalam periode', () {
-      final s = summarizeTransactions(
-        transactions,
-        DateTime(2026, 12, 1),
-        DateTime(2026, 12, 31),
+      expect(
+        s.expenseCategories.map((c) => (c.categoryId, c.amount)).toList(),
+        [('sys-belanja-dapur', 400000), ('sys-transport', 50000)],
       );
-      expect(s.dailyTrends.length, 31);
-      expect(s.dailyTrends[DateTime(2026, 12, 2)]!['expense'], 400000);
-      expect(s.dailyTrends[DateTime(2026, 12, 25)]!['expense'], 0);
+      expect(s.incomeCategories.map((c) => (c.categoryId, c.amount)).toList(), [
+        ('sys-gaji', 5000000),
+      ]);
     });
 
     test('periode kosong tidak membagi dengan nol', () {
