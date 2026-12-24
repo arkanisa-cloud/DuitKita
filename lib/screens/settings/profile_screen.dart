@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/duit_theme.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
+import '../../core/offline_write.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 
@@ -49,8 +50,10 @@ class ProfileScreen extends ConsumerWidget {
       ),
     );
 
-    // Patuhi clean memory rules
-    nameController.dispose();
+    Future<void>.delayed(
+      const Duration(milliseconds: 400),
+      nameController.dispose,
+    );
 
     if (newName != null && newName != oldName && context.mounted) {
       try {
@@ -85,6 +88,125 @@ class ProfileScreen extends ConsumerWidget {
             ),
           );
         }
+      }
+    }
+  }
+
+  /// Ganti nama akun sendiri. Nama panggilan di keluarga (Papa/Mama/
+  /// Kakak/Adek) adalah data anggota: diubah orang tua dari tab
+  /// Keluarga, sesuai hak di Firestore Rules.
+  Future<void> _editOwnName(
+    BuildContext context,
+    WidgetRef ref,
+    String oldName,
+  ) async {
+    final controller = TextEditingController(text: oldName);
+    String? errorText;
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Nama akunmu'),
+          content: TextField(
+            controller: controller,
+            textCapitalization: TextCapitalization.words,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Nama',
+              errorText: errorText,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(120, 52)),
+              onPressed: () {
+                final name = controller.text.trim();
+                if (name.isEmpty) {
+                  setDialogState(() => errorText = 'Isi namanya dulu ya.');
+                  return;
+                }
+                Navigator.pop(ctx, name);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 400), controller.dispose);
+    if (newName == null || newName == oldName || !context.mounted) return;
+    try {
+      final synced = await ref.read(authServiceProvider).updateOwnName(newName);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              savedSyncMessage(synced: synced, syncedText: 'Nama tersimpan.'),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _resetPassword(
+    BuildContext context,
+    WidgetRef ref,
+    String email,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Atur ulang kata sandi?'),
+        content: Text(
+          'Kami kirim tautan ke $email untuk membuat kata sandi baru. '
+          'Kata sandi lama tetap berlaku sampai kamu menggantinya.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(150, 52)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kirim email'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(authServiceProvider).sendPasswordReset(email);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Cek emailmu ya. Tautan atur ulang kata sandi sudah '
+              'dikirim; cek juga folder spam.',
+            ),
+            duration: Duration(seconds: 7),
+          ),
+        );
+      }
+    } on AuthException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -141,7 +263,83 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
 
-            const Divider(height: 48),
+            const SizedBox(height: 28),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Akunmu',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: DuitColors.ink,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            DuitCard(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(
+                children: [
+                  ListTile(
+                    minTileHeight: 68,
+                    leading: const Icon(Icons.person_outline, size: 28),
+                    title: const Text('Nama akun'),
+                    subtitle: Text(userDoc.name),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip: 'Ubah nama akun',
+                      onPressed: () => _editOwnName(context, ref, userDoc.name),
+                    ),
+                  ),
+                  const Divider(
+                    height: 1,
+                    indent: 64,
+                    color: DuitColors.divider,
+                  ),
+                  ListTile(
+                    minTileHeight: 68,
+                    leading: const Icon(Icons.mail_outline, size: 28),
+                    title: const Text('Email'),
+                    subtitle: Text(userDoc.email),
+                  ),
+                  const Divider(
+                    height: 1,
+                    indent: 64,
+                    color: DuitColors.divider,
+                  ),
+                  ListTile(
+                    minTileHeight: 68,
+                    leading: const Icon(Icons.lock_outline, size: 28),
+                    title: const Text('Atur ulang kata sandi'),
+                    subtitle: const Text('Lewat tautan di email'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _resetPassword(context, ref, userDoc.email),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              isParent
+                  ? 'Nama panggilan dan warna anggota diubah dari tab '
+                        'Keluarga, ketuk ikon pensil di nama anggota.'
+                  : 'Nama panggilan dan warna anggota di keluarga '
+                        'diubah oleh Papa atau Mama dari tab Keluarga.',
+              style: const TextStyle(fontSize: 14, color: DuitColors.muted),
+            ),
+            const SizedBox(height: 28),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Keluarga',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: DuitColors.ink,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
 
             // Family Control Panel Segment
             familyAsync.when(
@@ -186,7 +384,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
 
-            const SizedBox(height: 48),
+            const SizedBox(height: 32),
 
             // Danger Section - Logout Button
             SizedBox(

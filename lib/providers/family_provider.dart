@@ -3,7 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/family_model.dart';
 import '../models/member_model.dart';
 import '../services/family_service.dart';
+import '../services/member_service.dart';
 import 'auth_provider.dart';
+
+/// Provider untuk MemberService instance.
+final memberServiceProvider = Provider<MemberService>((ref) {
+  return MemberService();
+});
 
 /// Provider untuk FamilyService instance.
 final familyServiceProvider = Provider<FamilyService>((ref) {

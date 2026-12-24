@@ -36,6 +36,25 @@ String mapAuthCodeToMessage(String code) {
   }
 }
 
+/// Pesan gagal atur ulang kata sandi. Kembali null untuk kode yang
+/// harus disamarkan sebagai sukses, agar tidak membocorkan apakah
+/// email terdaftar atau tidak.
+String? passwordResetErrorMessage(String code) {
+  switch (code) {
+    case 'user-not-found':
+    case 'invalid-credential':
+      return null;
+    case 'invalid-email':
+      return 'Format emailnya belum benar. Periksa lagi ya.';
+    case 'too-many-requests':
+      return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
+    case 'network-request-failed':
+      return 'Tidak ada koneksi internet. Coba lagi saat online ya.';
+    default:
+      return 'Email atur ulang belum bisa dikirim. Coba lagi sebentar.';
+  }
+}
+
 // ─── Invite / Join Exceptions ────────────────────
 class InvalidInviteFormatException extends AppException {
   const InvalidInviteFormatException()

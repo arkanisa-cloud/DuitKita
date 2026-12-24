@@ -120,6 +120,10 @@ class TransactionRow extends StatelessWidget {
                       color: DuitColors.muted,
                     ),
                   ),
+                  if (transaction.pendingSync) ...[
+                    const SizedBox(height: 5),
+                    const PendingSyncChip(),
+                  ],
                 ],
               ),
             ),

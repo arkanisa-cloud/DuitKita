@@ -153,7 +153,8 @@ dan grafik terbaca jelas di layar HP.
       "belum tersinkron" jelas, sinkron otomatis saat online, tidak dobel.
 - [ ] Lupa password lewat email, ganti nama/warna anggota, pengaturan
       akun di tab Keluarga.
-- [ ] Mode gelap mengikuti sistem tetap rapi di semua layar baru.
+- [ ] Tanpa mode gelap: acuan desain final Arkan 24 Des 2026 menolak
+      dark mode, jadi tema terang biru BRI konsisten di semua layar.
 
 Selesai bila: Arkan mencatat dalam mode pesawat, menyalakan internet,
 dan transaksi tersinkron sekali saja; tampilan terasa mudah untuk orang tua.

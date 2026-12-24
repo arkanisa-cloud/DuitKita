@@ -156,7 +156,10 @@ class _CategorySettingsScreenState
     );
 
     // Dispose manual variable after close dialog
-    nameController.dispose();
+    Future<void>.delayed(
+      const Duration(milliseconds: 400),
+      nameController.dispose,
+    );
   }
 
   Future<void> _deleteCategory(
@@ -229,8 +232,8 @@ class _CategorySettingsScreenState
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-        leadingWidth: 76,
-        leading: const DuitBackButton(),
+          leadingWidth: 76,
+          leading: const DuitBackButton(),
           title: const Text('Kelola kategori'),
           bottom: const TabBar(
             tabs: [
@@ -266,10 +269,12 @@ class _CategorySettingsScreenState
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => const FriendlyState(
+          error: (e, _) => FriendlyState(
             icon: Icons.cloud_off,
             title: 'Kategori belum termuat',
             message: 'Periksa koneksi lalu coba lagi.',
+            actionLabel: 'Coba lagi',
+            onAction: () => ref.invalidate(categoriesProvider),
           ),
         ),
         floatingActionButton: FloatingActionButton.extended(

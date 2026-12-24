@@ -5,6 +5,7 @@ import '../../core/category_icons.dart';
 import '../../core/duit_icons.dart';
 import '../../core/exceptions.dart';
 import '../../core/money.dart';
+import '../../core/offline_write.dart';
 import '../../core/transaction_logic.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -187,6 +188,25 @@ class TransactionDetailScreen extends ConsumerWidget {
                         label: 'Sumber dana',
                         value: transaction.wallet,
                       ),
+                    if (transaction.pendingSync)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            PendingSyncChip(),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Akan terkirim sendiri saat ada internet.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: DuitColors.muted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -238,6 +258,7 @@ class TransactionDetailScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(18),
                           ),
                           textStyle: const TextStyle(
+                            fontFamily: 'Inter',
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
@@ -257,6 +278,7 @@ class TransactionDetailScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(18),
                           ),
                           textStyle: const TextStyle(
+                            fontFamily: 'Inter',
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
@@ -325,25 +347,34 @@ class TransactionDetailScreen extends ConsumerWidget {
     final navigator = Navigator.of(context);
     final service = ref.read(transactionServiceProvider);
     try {
-      await service.deleteTransaction(
+      final synced = await service.deleteTransaction(
         familyId: user!.familyId!,
         transactionId: transaction.id,
       );
       navigator.pop();
       messenger.showSnackBar(
         SnackBar(
-          content: const Text('Transaksi dihapus.'),
+          content: Text(
+            savedSyncMessage(synced: synced, syncedText: 'Transaksi dihapus.'),
+          ),
           duration: const Duration(seconds: 8),
           action: SnackBarAction(
             label: 'Urungkan',
             onPressed: () async {
               try {
-                await service.restoreTransaction(
+                final restored = await service.restoreTransaction(
                   familyId: user.familyId!,
                   transaction: transaction,
                 );
                 messenger.showSnackBar(
-                  const SnackBar(content: Text('Transaksi dikembalikan.')),
+                  SnackBar(
+                    content: Text(
+                      savedSyncMessage(
+                        synced: restored,
+                        syncedText: 'Transaksi dikembalikan.',
+                      ),
+                    ),
+                  ),
                 );
               } catch (e) {
                 messenger.showSnackBar(
@@ -383,7 +414,7 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(minHeight: 42),
+      constraints: const BoxConstraints(minHeight: 48),
       child: Row(
         children: [
           Text(

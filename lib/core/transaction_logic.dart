@@ -66,6 +66,10 @@ int familyBalance(
   return total;
 }
 
+/// Berapa catatan yang masih menunggu sinkron (tulisan offline).
+int pendingSyncCount(Iterable<TransactionModel> transactions) =>
+    transactions.where((t) => t.pendingSync).length;
+
 /// Sumber dana terakhir dipakai, jadi bawaan form berikutnya.
 String lastWallet(Iterable<TransactionModel> transactions) {
   final sorted = transactions.where((t) => t.wallet.isNotEmpty).toList()

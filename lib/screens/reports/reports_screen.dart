@@ -11,6 +11,7 @@ import '../../models/member_model.dart';
 import '../../providers/analytics_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
+import '../transactions/add_transaction_screen.dart';
 import '../transactions/transaction_detail_screen.dart';
 
 /// Laporan acuan 04: ringkasan masuk/keluar/selisih, bar horizontal
@@ -129,13 +130,20 @@ class ReportsScreen extends ConsumerWidget {
             ),
             data: (data) {
               if (data.totalIncome == 0 && data.totalExpense == 0) {
-                return const FriendlyState(
+                return FriendlyState(
                   icon: Icons.bar_chart,
                   title: 'Belum ada data',
                   message:
                       'Tidak ada pemasukan atau pengeluaran pada '
                       'periode ini. Coba periode lain, atau catat '
-                      'transaksi pertama dari tombol Tambah.',
+                      'transaksi pertama keluarga.',
+                  actionLabel: 'Catat transaksi',
+                  onAction: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AddTransactionScreen(),
+                    ),
+                  ),
                 );
               }
               return _ReportBody(

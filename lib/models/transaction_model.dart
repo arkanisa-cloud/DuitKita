@@ -23,6 +23,10 @@ class TransactionModel {
   final String wallet; // Sumber dana: Tunai / E-wallet / Bank, boleh kosong
   final DateTime? createdAt; // Nullable, handled by serverTimestamp
 
+  /// Tulisan lokal yang belum diakui server (metadata snapshot
+  /// Firestore). Bukan field tersimpan; data lama terbaca false.
+  final bool pendingSync;
+
   TransactionModel({
     required this.id,
     required this.title,
@@ -38,6 +42,7 @@ class TransactionModel {
     this.note = '',
     this.wallet = '',
     this.createdAt,
+    this.pendingSync = false,
   });
 
   bool get isIncome => type == TransactionType.income;
@@ -65,6 +70,7 @@ class TransactionModel {
       note: data['note'] as String? ?? '',
       wallet: data['wallet'] as String? ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      pendingSync: doc.metadata.hasPendingWrites,
     );
   }
 

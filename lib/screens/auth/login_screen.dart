@@ -88,26 +88,118 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  void _forgotPassword() {
-    // Alur atur ulang kata sandi belum ada (paket tampilan ramah);
-    // jangan pura-pura mengirim email.
-    showDialog<void>(
+  Future<void> _forgotPassword() async {
+    final emailController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    var sending = false;
+    String? errorText;
+    final sent = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Lupa kata sandi?'),
-        content: const Text(
-          'Atur ulang kata sandi lewat email belum tersedia. '
-          'Untuk sementara, minta bantuan anggota keluarga yang masih '
-          'bisa masuk, atau coba ingat kata sandi yang dipakai saat daftar.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Mengerti'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Lupa kata sandi?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Kami kirim tautan ke emailmu untuk membuat kata '
+                'sandi baru.',
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: emailController,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'nama@email.com',
+                  errorText: errorText,
+                ),
+              ),
+            ],
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(150, 52)),
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final email = emailController.text.trim();
+                      if (!email.contains('@') || !email.contains('.')) {
+                        setDialogState(
+                          () => errorText =
+                              'Format emailnya belum benar. Periksa lagi ya.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        sending = true;
+                        errorText = null;
+                      });
+                      try {
+                        await ref
+                            .read(authServiceProvider)
+                            .sendPasswordReset(email);
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      } on AuthException catch (e) {
+                        setDialogState(() {
+                          sending = false;
+                          errorText = e.message;
+                        });
+                      } catch (_) {
+                        setDialogState(() {
+                          sending = false;
+                          errorText =
+                              'Email belum bisa dikirim. Coba lagi sebentar.';
+                        });
+                      }
+                    },
+              child: sending
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Kirim email'),
+            ),
+          ],
+        ),
       ),
     );
+    Future<void>.delayed(
+      const Duration(milliseconds: 400),
+      emailController.dispose,
+    );
+    if (sent == true && mounted) {
+      // Pesan sama terdaftar atau tidak: tidak membocorkan akun siapa.
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Cek emailmu ya'),
+          content: const Text(
+            'Kalau email itu terdaftar, kami sudah mengirim tautan '
+            'untuk membuat kata sandi baru. Cek kotak masuk, dan '
+            'folder spam bila belum terlihat.',
+          ),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(120, 52)),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Mengerti'),
+            ),
+          ],
+        ),
+      );
+    }
   }
 
   @override

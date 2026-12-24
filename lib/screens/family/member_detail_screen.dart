@@ -5,13 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../core/money.dart';
+import '../../core/offline_write.dart';
 import '../../core/transaction_logic.dart';
 import '../../models/transaction_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
-import '../../services/member_service.dart';
+import '../transactions/add_transaction_screen.dart';
 import '../transactions/transaction_detail_screen.dart';
+import 'edit_member_dialog.dart';
 import '../transactions/transaction_widgets.dart';
 
 /// Halaman satu anggota: saldo besar, ringkasan per bulan, transaksi
@@ -102,6 +104,26 @@ class MemberDetailScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                    if (isParent && user?.familyId != null) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(54),
+                          ),
+                          onPressed: () => showEditMemberDialog(
+                            context,
+                            ref,
+                            member: member,
+                            familyId: user!.familyId!,
+                          ),
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          label: const Text('Ubah nama & warna'),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Container(
                       decoration: BoxDecoration(
@@ -258,15 +280,36 @@ class MemberDetailScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 10),
                     if (mine.isEmpty)
-                      const DuitCard(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Belum ada transaksi untuk anggota ini.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: DuitColors.muted,
-                          ),
+                      DuitCard(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Belum ada transaksi untuk anggota ini.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: DuitColors.muted,
+                              ),
+                            ),
+                            if (user != null && canRecordFor(user, member)) ...[
+                              const SizedBox(height: 16),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(220, 54),
+                                ),
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => AddTransactionScreen(
+                                      initialMemberId: member.id,
+                                    ),
+                                  ),
+                                ),
+                                child: Text('Catat untuk ${member.name}'),
+                              ),
+                            ],
+                          ],
                         ),
                       )
                     else
@@ -407,15 +450,24 @@ class MemberDetailScreen extends ConsumerWidget {
     final user = ref.read(currentUserDocProvider).value;
     if (user?.familyId == null) return;
     try {
-      await MemberService().updateMember(
-        familyId: user!.familyId!,
-        memberId: memberId,
-        data: {'openingBalance': int.tryParse(controller.text) ?? 0},
-      );
+      final synced = await ref
+          .read(memberServiceProvider)
+          .updateMember(
+            familyId: user!.familyId!,
+            memberId: memberId,
+            data: {'openingBalance': int.tryParse(controller.text) ?? 0},
+          );
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Saldo awal tersimpan.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              savedSyncMessage(
+                synced: synced,
+                syncedText: 'Saldo awal tersimpan.',
+              ),
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (context.mounted) {

@@ -27,9 +27,10 @@ class DuitColors {
   static const segmentTrack = Color(0xFFE8EEF5);
 }
 
-/// Warna identitas anggota dari acuan desain, dipakai bila nama cocok;
-/// selain itu warna tersimpan anggota yang dipakai.
+/// Warna identitas anggota: pilihan sendiri (colorCustom) menang,
+/// lalu warna acuan desain bila nama cocok, terakhir warna tersimpan.
 Color memberColor(MemberModel member) {
+  if (member.colorCustom) return parseHexColor(member.color);
   switch (member.name.trim().toLowerCase()) {
     case 'papa':
       return const Color(0xFF1D6FB8);
@@ -166,6 +167,9 @@ ThemeData duitTheme() {
         side: const BorderSide(color: DuitColors.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -412,7 +416,7 @@ class FriendlyState extends StatelessWidget {
   }
 }
 
-/// Tombol kembali lingkaran putih acuan FigCraft (44px, chevron tipis).
+/// Tombol kembali lingkaran putih acuan FigCraft (sentuh 48px, chevron tipis).
 class DuitBackButton extends StatelessWidget {
   const DuitBackButton({super.key});
 
@@ -427,8 +431,8 @@ class DuitBackButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: () => Navigator.maybePop(context),
           child: const SizedBox(
-            width: 44,
-            height: 44,
+            width: 48,
+            height: 48,
             child: Center(
               child: DuitIcon(
                 DuitIconKind.chevronLeft,
@@ -439,6 +443,94 @@ class DuitBackButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Pita "belum tersinkron" untuk dashboard/riwayat: catatan offline
+/// sudah aman di HP dan terkirim sendiri saat ada internet.
+class PendingSyncBanner extends StatelessWidget {
+  final int count;
+  const PendingSyncBanner({super.key, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) return const SizedBox.shrink();
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF3D6),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFF0D9A0)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.cloud_off_outlined,
+              size: 24,
+              color: Color(0xFF8A5A00),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    count == 1
+                        ? '1 catatan belum tersinkron'
+                        : '$count catatan belum tersinkron',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: DuitColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Sudah aman tersimpan di HP ini. Akan terkirim '
+                    'sendiri saat ada internet.',
+                    style: TextStyle(fontSize: 13, color: DuitColors.muted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Label kecil per transaksi yang belum tersinkron.
+class PendingSyncChip extends StatelessWidget {
+  const PendingSyncChip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3D6),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFFF0D9A0)),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 13, color: Color(0xFF8A5A00)),
+          SizedBox(width: 4),
+          Text(
+            'Belum tersinkron',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF8A5A00),
+            ),
+          ),
+        ],
       ),
     );
   }

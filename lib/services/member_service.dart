@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/constants.dart';
+import '../core/offline_write.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart'; // Import enums
 import '../models/member_model.dart';
@@ -8,7 +9,8 @@ import '../models/member_model.dart';
 /// Service untuk CRUD member dalam keluarga.
 /// Write operations: parent only (enforced by security rules).
 class MemberService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // Lazy agar service bisa dibuat di test tanpa Firebase terinisialisasi.
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   CollectionReference _membersCol(String familyId) => _firestore
       .collection(FirestorePaths.families)
@@ -83,24 +85,43 @@ class MemberService {
       });
       return ref.id;
     } on FirebaseException catch (e) {
-      throw AppException('Gagal menambah member: ${e.message}');
+      throw AppException(
+        friendlyErrorMessage(e, fallback: 'Gagal menambah. Coba lagi.'),
+      );
     }
   }
 
-  Future<void> updateMember({
+  /// Field yang boleh diubah dari aplikasi. Peran dan kaitan akun
+  /// tidak diubah di sini; hak tulis tetap orang tua (rules).
+  static const _allowedUpdateFields = {
+    'name',
+    'color',
+    'colorCustom',
+    'openingBalance',
+    'isActive',
+  };
+
+  /// Kembali true bila tersinkron, false bila menunggu internet.
+  Future<bool> updateMember({
     required String familyId,
     required String memberId,
     required Map<String, dynamic> data,
   }) async {
-    // Sanitize Enum Role
-    if (data.containsKey('role') && data['role'] is MemberRole) {
-      data['role'] = (data['role'] as MemberRole).name;
+    final sanitized = {
+      for (final e in data.entries)
+        if (_allowedUpdateFields.contains(e.key)) e.key: e.value,
+    };
+    if (sanitized.isEmpty) {
+      throw const AppException('Tidak ada yang diubah.');
     }
-
     try {
-      await _membersCol(familyId).doc(memberId).update(data);
+      return await waitWriteAck(
+        _membersCol(familyId).doc(memberId).update(sanitized),
+      );
     } on FirebaseException catch (e) {
-      throw AppException('Gagal update member: ${e.message}');
+      throw AppException(
+        friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+      );
     }
   }
 

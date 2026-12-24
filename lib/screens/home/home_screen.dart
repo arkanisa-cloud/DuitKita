@@ -111,6 +111,10 @@ class HomeScreen extends ConsumerWidget {
                   if (self != null) MemberAvatar(member: self, radius: 24),
                 ],
               ),
+              if (pendingSyncCount(transactions) > 0) ...[
+                const SizedBox(height: 12),
+                PendingSyncBanner(count: pendingSyncCount(transactions)),
+              ],
               const SizedBox(height: 11),
               Container(
                 decoration: BoxDecoration(
@@ -278,8 +282,8 @@ class HomeScreen extends ConsumerWidget {
                   TextButton(
                     onPressed: onOpenFamily,
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 32),
-                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       textStyle: const TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 13,
@@ -292,11 +296,24 @@ class HomeScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 6),
               if (members.isEmpty)
-                const DuitCard(
-                  padding: EdgeInsets.all(20),
-                  child: Text(
-                    'Anggota keluarga belum termuat.',
-                    style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                DuitCard(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Anggota keluarga belum termuat.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(180, 52),
+                        ),
+                        onPressed: onOpenFamily,
+                        child: const Text('Buka Keluarga'),
+                      ),
+                    ],
                   ),
                 )
               else
@@ -377,8 +394,8 @@ class HomeScreen extends ConsumerWidget {
                   TextButton(
                     onPressed: onOpenTransactions,
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 32),
-                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       textStyle: const TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 14,
@@ -411,10 +428,23 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Ketuk tombol Tambah di bawah untuk mencatat '
-                        'yang pertama.',
+                        'Catat pemasukan atau pengeluaran pertama '
+                        'keluarga dari sini.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(200, 54),
+                        ),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AddTransactionScreen(),
+                          ),
+                        ),
+                        child: const Text('Catat transaksi'),
                       ),
                     ],
                   ),

@@ -15,7 +15,7 @@ import '../../providers/transaction_provider.dart';
 import '../settings/category_settings_screen.dart';
 import '../settings/profile_screen.dart';
 import '../../services/invite_service.dart';
-import '../../services/member_service.dart';
+import 'edit_member_dialog.dart';
 import 'member_detail_screen.dart';
 
 /// Provider lokal untuk memanggil InviteService
@@ -209,23 +209,25 @@ class MembersScreen extends ConsumerWidget {
       return;
     }
     try {
-      await MemberService().addMember(
-        familyId: familyId,
-        name: name,
-        role: role,
-        color: switch (name.toLowerCase()) {
-          'papa' => '#1D6FB8',
-          'mama' => '#B84A6B',
-          'kakak' => '#2E7D5B',
-          'adek' => '#9C5E10',
-          _ => switch (role) {
-            MemberRole.parent => '#1D6FB8',
-            MemberRole.sibling => '#2E7D5B',
-            MemberRole.child => '#9C5E10',
-          },
-        },
-        openingBalance: int.tryParse(balanceController.text) ?? 0,
-      );
+      await ref
+          .read(memberServiceProvider)
+          .addMember(
+            familyId: familyId,
+            name: name,
+            role: role,
+            color: switch (name.toLowerCase()) {
+              'papa' => '#1D6FB8',
+              'mama' => '#B84A6B',
+              'kakak' => '#2E7D5B',
+              'adek' => '#9C5E10',
+              _ => switch (role) {
+                MemberRole.parent => '#1D6FB8',
+                MemberRole.sibling => '#2E7D5B',
+                MemberRole.child => '#9C5E10',
+              },
+            },
+            openingBalance: int.tryParse(balanceController.text) ?? 0,
+          );
       if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$name ditambahkan.')));
@@ -320,11 +322,44 @@ class MembersScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 14),
               if (members.isEmpty)
-                const DuitCard(
-                  padding: EdgeInsets.all(20),
-                  child: Text(
-                    'Belum ada anggota keluarga.',
-                    style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                DuitCard(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Belum ada anggota keluarga.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: DuitColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isParent
+                            ? 'Tambahkan anggota pertama, misalnya '
+                                  'profil Adek tanpa akun.'
+                            : 'Minta Papa atau Mama menambahkan '
+                                  'anggota keluarga.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          color: DuitColors.muted,
+                        ),
+                      ),
+                      if (isParent && userDoc?.familyId != null) ...[
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(200, 54),
+                          ),
+                          onPressed: () =>
+                              _addMember(context, ref, userDoc!.familyId!),
+                          child: const Text('Tambah anggota'),
+                        ),
+                      ],
+                    ],
                   ),
                 )
               else
@@ -391,6 +426,22 @@ class MembersScreen extends ConsumerWidget {
                                     color: DuitColors.ink,
                                   ),
                                 ),
+                                if (isParent && userDoc?.familyId != null)
+                                  IconButton(
+                                    tooltip:
+                                        'Ubah nama dan warna ${members[i].name}',
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 22,
+                                      color: DuitColors.muted,
+                                    ),
+                                    onPressed: () => showEditMemberDialog(
+                                      context,
+                                      ref,
+                                      member: members[i],
+                                      familyId: userDoc!.familyId!,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),

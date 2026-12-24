@@ -8,6 +8,7 @@ import '../../models/category_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
+import 'add_transaction_screen.dart';
 import 'transaction_detail_screen.dart';
 import 'transaction_widgets.dart';
 
@@ -297,7 +298,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
           ),
           SizedBox(
-            height: 40,
+            height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -347,7 +348,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     message: hasFilter
                         ? 'Coba kata lain atau longgarkan saringannya.'
                         : 'Ketuk tombol tambah untuk mencatat yang pertama.',
-                    actionLabel: hasFilter ? 'Hapus saringan' : null,
+                    actionLabel: hasFilter
+                        ? 'Hapus saringan'
+                        : 'Catat transaksi',
                     onAction: hasFilter
                         ? () => setState(() {
                             _query = '';
@@ -358,7 +361,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             _from = null;
                             _to = null;
                           })
-                        : null,
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AddTransactionScreen(),
+                            ),
+                          ),
                   );
                 }
                 final groups = groupTransactionsByDay(filtered);
@@ -366,6 +374,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                   children: [
+                    if (pendingSyncCount(transactions) > 0) ...[
+                      const SizedBox(height: 14),
+                      PendingSyncBanner(count: pendingSyncCount(transactions)),
+                    ],
                     for (final entry in groups.entries) ...[
                       Padding(
                         padding: const EdgeInsets.fromLTRB(0, 18, 0, 10),
@@ -463,7 +475,7 @@ class _MemberFilterChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          height: 40,
+          height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           alignment: Alignment.center,
           decoration: BoxDecoration(

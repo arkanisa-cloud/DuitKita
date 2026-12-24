@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/constants.dart';
+import '../core/offline_write.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
 import 'category_service.dart';
@@ -13,8 +14,9 @@ import 'category_service.dart';
 /// Register flow menggunakan WriteBatch untuk atomic consistency.
 /// Semua FirebaseAuth error di-wrap ke AuthException.
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // Lazy agar service bisa dibuat di test tanpa Firebase terinisialisasi.
+  FirebaseAuth get _auth => FirebaseAuth.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
   final Uuid _uuid = const Uuid();
 
   // ─── Auth State ──────────────────────────────────
@@ -139,6 +141,39 @@ class AuthService {
       throw AuthException(mapAuthCodeToMessage(e.code));
     } catch (e) {
       throw AuthException('Gagal login: $e');
+    }
+  }
+
+  // ─── Lupa kata sandi ─────────────────────────────
+  /// Kirim email atur ulang kata sandi. Email yang tidak terdaftar
+  /// disamarkan sebagai sukses agar tidak membocorkan siapa punya akun.
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (e) {
+      final message = passwordResetErrorMessage(e.code);
+      if (message != null) throw AuthException(message);
+    } catch (e) {
+      throw const AuthException(
+        'Email atur ulang belum bisa dikirim. Coba lagi sebentar.',
+      );
+    }
+  }
+
+  /// Ganti nama akun sendiri (dokumen users milik sendiri; rules
+  /// mengizinkan). Kembali true bila tersinkron, false bila offline.
+  Future<bool> updateOwnName(String name) async {
+    final uid = getRequiredUid();
+    try {
+      return await waitWriteAck(
+        _firestore.collection(FirestorePaths.users).doc(uid).update({
+          'name': name.trim(),
+        }),
+      );
+    } on FirebaseException catch (e) {
+      throw AuthException(
+        friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+      );
     }
   }
 

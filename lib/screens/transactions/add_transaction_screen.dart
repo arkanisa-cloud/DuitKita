@@ -6,7 +6,11 @@ import '../../core/category_icons.dart';
 import '../../core/duit_icons.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
+
+import 'package:uuid/uuid.dart';
+
 import '../../core/money.dart';
+import '../../core/offline_write.dart';
 import '../../core/transaction_logic.dart';
 import '../../models/category_model.dart';
 import '../../models/member_model.dart';
@@ -55,6 +59,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   late DateTime _date;
   late String _wallet;
   bool _saving = false;
+
+  /// Id dokumen dibuat sekali per form: simpan ulang/retry menulis
+  /// dokumen yang sama, transaksi tidak dobel.
+  final String _draftId = const Uuid().v4();
   String? _errorText;
 
   bool get _isEdit => widget.existing != null;
@@ -187,8 +195,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final navigator = Navigator.of(context);
     try {
       final service = ref.read(transactionServiceProvider);
+      final bool synced;
       if (_isEdit) {
-        await service.updateTransaction(
+        synced = await service.updateTransaction(
           familyId: user!.familyId!,
           transactionId: widget.existing!.id,
           data: {
@@ -206,7 +215,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           },
         );
       } else {
-        await service.createTransaction(
+        synced = await service.createTransaction(
+          id: _draftId,
           familyId: user!.familyId!,
           title: isTransfer ? 'Transfer' : category!.name,
           amount: amount,
@@ -225,12 +235,16 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            _isEdit
-                ? 'Perubahan tersimpan.'
-                : isTransfer
-                ? 'Transfer tersimpan.'
-                : 'Transaksi tersimpan.',
+            savedSyncMessage(
+              synced: synced,
+              syncedText: _isEdit
+                  ? 'Perubahan tersimpan.'
+                  : isTransfer
+                  ? 'Transfer tersimpan.'
+                  : 'Transaksi tersimpan.',
+            ),
           ),
+          duration: Duration(seconds: synced ? 4 : 7),
         ),
       );
     } catch (e) {
@@ -413,11 +427,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   onTap: () => _addQuickAmount(_quickAmounts[i]),
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    height: 40,
+                    height: 48,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(24),
                       border: Border.all(color: DuitColors.line),
                     ),
                     child: Text(
@@ -719,7 +733,7 @@ class _TypeSegment extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(13),
         child: Container(
-          height: 42,
+          height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? Colors.white : Colors.transparent,
@@ -878,7 +892,7 @@ class _CategoryChoice extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
               color: selected ? DuitColors.ink : DuitColors.muted,
             ),
@@ -905,7 +919,7 @@ class _FormRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: const BoxConstraints(minHeight: 52),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
