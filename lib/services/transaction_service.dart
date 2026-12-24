@@ -24,7 +24,9 @@ class TransactionService {
     'amount',
     'type',
     'categoryId',
+    'forMemberId',
     'note',
+    'wallet',
     'date',
   };
 
@@ -48,6 +50,8 @@ class TransactionService {
     required String forMemberId,
     required DateTime date,
     String? note,
+    String wallet = '',
+    String? createdByMemberId,
   }) async {
     final uid = _getRequiredUid();
 
@@ -64,20 +68,24 @@ class TransactionService {
         'categoryId': categoryId,
         'forMemberId': forMemberId,
         'createdBy': uid,
+        'createdByMemberId': createdByMemberId,
         'date': Timestamp.fromDate(date), // Date as Timestamp
         'note': note ?? '',
+        'wallet': wallet,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
     } on FirebaseException catch (e) {
-      throw TransactionException('Gagal menambah transaksi: ${e.message}');
+      throw TransactionException(
+        friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+      );
     }
   }
 
   // ─── Update ──────────────────────────────────────
   /// Update transaksi dengan client-side guard:
   /// - createdBy TIDAK BOLEH diubah
-  /// - forMemberId TIDAK BOLEH diubah
-  /// - Hanya field yang diizinkan: title, amount, type, categoryId, note, date
+  /// - Hanya field yang diizinkan yang diteruskan; pemilik baru dibatasi
+  ///   pilihan form sesuai hak peran, dan rules tetap penjaga terakhir.
   Future<void> updateTransaction({
     required String familyId,
     required String transactionId,
@@ -123,7 +131,9 @@ class TransactionService {
     try {
       await _transactionsCol(familyId).doc(transactionId).update(sanitizedData);
     } on FirebaseException catch (e) {
-      throw TransactionException('Gagal update transaksi: ${e.message}');
+      throw TransactionException(
+        friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+      );
     }
   }
 
@@ -135,7 +145,28 @@ class TransactionService {
     try {
       await _transactionsCol(familyId).doc(transactionId).delete();
     } on FirebaseException catch (e) {
-      throw TransactionException('Gagal menghapus transaksi: ${e.message}');
+      throw TransactionException(
+        friendlyErrorMessage(e, fallback: 'Gagal menghapus. Coba lagi.'),
+      );
+    }
+  }
+
+  /// Kembalikan transaksi yang baru dihapus (undo), id dan isi sama persis.
+  Future<void> restoreTransaction({
+    required String familyId,
+    required TransactionModel transaction,
+  }) async {
+    try {
+      await _transactionsCol(familyId).doc(transaction.id).set({
+        ...transaction.toFirestore(),
+        'createdAt': transaction.createdAt == null
+            ? FieldValue.serverTimestamp()
+            : Timestamp.fromDate(transaction.createdAt!),
+      });
+    } on FirebaseException catch (e) {
+      throw TransactionException(
+        friendlyErrorMessage(e, fallback: 'Gagal mengembalikan. Coba lagi.'),
+      );
     }
   }
 

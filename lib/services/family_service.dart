@@ -125,6 +125,7 @@ class FamilyService {
           'color': memberRole == MemberRole.parent
               ? DefaultColors.parent
               : DefaultColors.sibling,
+          'userId': uid,
           'isActive': true,
           'createdAt': FieldValue.serverTimestamp(),
         });

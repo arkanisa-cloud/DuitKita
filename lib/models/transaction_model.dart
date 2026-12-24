@@ -12,8 +12,10 @@ class TransactionModel {
   final String categoryId;
   final String forMemberId;
   final String createdBy; // Firebase Auth UID
+  final String? createdByMemberId; // Anggota pencatat, untuk ditampilkan
   final DateTime date; // DateTime, stored as Timestamp
   final String note;
+  final String wallet; // Sumber dana: Tunai / E-wallet / Bank, boleh kosong
   final DateTime? createdAt; // Nullable, handled by serverTimestamp
 
   TransactionModel({
@@ -24,8 +26,10 @@ class TransactionModel {
     required this.categoryId,
     required this.forMemberId,
     required this.createdBy,
+    this.createdByMemberId,
     required this.date,
     this.note = '',
+    this.wallet = '',
     this.createdAt,
   });
 
@@ -46,8 +50,10 @@ class TransactionModel {
       categoryId: data['categoryId'] as String? ?? '',
       forMemberId: data['forMemberId'] as String? ?? '',
       createdBy: data['createdBy'] as String? ?? '',
+      createdByMemberId: data['createdByMemberId'] as String?,
       date: (data['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
       note: data['note'] as String? ?? '',
+      wallet: data['wallet'] as String? ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     );
   }
@@ -60,8 +66,10 @@ class TransactionModel {
       'categoryId': categoryId,
       'forMemberId': forMemberId,
       'createdBy': createdBy,
+      'createdByMemberId': createdByMemberId,
       'date': Timestamp.fromDate(date), // Store date as Timestamp
       'note': note,
+      'wallet': wallet,
       // createdAt is handled by serverTimestamp in service layer
     };
   }

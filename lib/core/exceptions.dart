@@ -59,6 +59,20 @@ class AlreadyInFamilyException extends AppException {
     : super('Kamu sudah bergabung dalam keluarga.');
 }
 
+/// Pesan error Firebase diterjemahkan jadi bahasa keluarga. Pesan mentah
+/// Firebase (Inggris, teknis) tidak pernah ditampilkan ke pengguna.
+String friendlyErrorMessage(Object error, {required String fallback}) {
+  if (error is AppException) return error.message;
+  final text = error.toString();
+  if (text.contains('permission-denied')) {
+    return 'Kamu tidak punya izin untuk itu.';
+  }
+  if (text.contains('unavailable') || text.contains('network')) {
+    return 'Koneksi bermasalah. Coba lagi sebentar.';
+  }
+  return fallback;
+}
+
 // ─── Transaction Exceptions ─────────────────────
 class TransactionException extends AppException {
   const TransactionException(super.message);

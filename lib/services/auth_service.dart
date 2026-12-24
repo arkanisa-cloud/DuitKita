@@ -79,6 +79,7 @@ class AuthService {
         'name': name,
         'role': MemberRole.parent.name, // Enum name
         'color': DefaultColors.parent,
+        'userId': uid,
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });

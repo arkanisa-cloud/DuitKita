@@ -4,10 +4,14 @@ import 'package:intl/intl.dart';
 
 import '../../core/category_icons.dart';
 import '../../core/money.dart';
+import '../../core/transaction_logic.dart';
 import '../../providers/analytics_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../transactions/add_transaction_screen.dart';
+import '../transactions/transaction_detail_screen.dart';
+import '../transactions/transactions_screen.dart';
 
 // IMPORT 4 HALAMAN YANG SEBELUMNYA "TERSEMBUNYI"
 import '../settings/category_settings_screen.dart';
@@ -65,6 +69,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ],
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz, color: Colors.blue),
+              title: const Text('Transaksi'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const TransactionsScreen()),
+                );
+              },
             ),
             ListTile(
               leading: const Icon(Icons.bar_chart, color: Colors.blue),
@@ -291,18 +306,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     );
                   },
                   loading: () => const SizedBox.shrink(),
-                  error: (e, _) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('Gagal memuat anggota: $e'),
+                  error: (e, _) => const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'Anggota belum termuat. Periksa koneksi lalu coba lagi.',
+                    ),
                   ),
                 ),
               ),
-              const SliverToBoxAdapter(
+              SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Text(
-                    'Transaksi Terakhir',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+                  child: Row(
+                    children: [
+                      const Text(
+                        'Transaksi Terakhir',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const TransactionsScreen(),
+                          ),
+                        ),
+                        child: const Text('Lihat semua'),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -344,6 +378,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     final isIncome = t.isIncome;
                     final sign = isIncome ? '+' : '-';
                     final amountColor = isIncome ? Colors.green : Colors.red;
+                    final members = membersAsync.value ?? [];
+                    final user = ref.watch(currentUserDocProvider).value;
+                    final owner = members
+                        .where((m) => m.id == t.forMemberId)
+                        .firstOrNull;
+                    final recorder = user == null
+                        ? ''
+                        : recorderName(t, members, user);
+                    final ownerLabel = owner?.name ?? 'Keluarga';
 
                     return Card(
                       margin: const EdgeInsets.symmetric(
@@ -352,6 +395,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       elevation: 0.5,
                       child: ListTile(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                TransactionDetailScreen(transactionId: t.id),
+                          ),
+                        ),
                         leading: CircleAvatar(
                           backgroundColor: amountColor.withValues(alpha: 0.1),
                           child: Icon(
@@ -364,7 +414,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         subtitle: Text(
-                          DateFormat('dd MMM yyyy').format(t.date),
+                          recorder.isEmpty || recorder == ownerLabel
+                              ? '$ownerLabel • ${DateFormat('dd MMM yyyy').format(t.date)}'
+                              : '$ownerLabel • dicatat $recorder',
                         ),
                         trailing: Text(
                           '$sign ${formatRupiah(t.amount)}',
@@ -383,7 +435,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, stack) => Center(child: Text('Gagal memuat transaksi: $e')),
+        error: (e, stack) => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: Text(
+              'Transaksi belum termuat. Periksa koneksi lalu coba lagi.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
       ),
 
       floatingActionButton: FloatingActionButton(
