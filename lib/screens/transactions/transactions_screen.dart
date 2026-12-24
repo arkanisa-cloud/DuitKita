@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/duit_icons.dart';
 import '../../core/enums.dart';
 import '../../core/transaction_logic.dart';
 import '../../models/category_model.dart';
@@ -63,7 +64,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   'Saring transaksi',
                   style: TextStyle(
                     fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: DuitColors.ink,
                   ),
                 ),
@@ -223,13 +224,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
+            padding: const EdgeInsets.fromLTRB(20, 14, 12, 0),
             child: Row(
               children: [
                 const Expanded(child: PageHeader(title: 'Transaksi')),
                 TextButton.icon(
                   onPressed: () => _openFilterSheet(categories),
-                  icon: const Icon(Icons.tune, color: DuitColors.blue),
+                  icon: const DuitIcon(
+                    DuitIconKind.tune,
+                    size: 20,
+                    color: DuitColors.blue,
+                  ),
                   label: Text(
                     extraFilters > 0 ? 'Saring ($extraFilters)' : 'Saring',
                     style: const TextStyle(
@@ -242,17 +247,30 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            padding: const EdgeInsets.fromLTRB(20, 15, 20, 12),
             child: TextField(
               controller: _searchController,
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
-                hintText: 'Cari kategori atau keterangan',
-                prefixIcon: const Icon(Icons.search),
+                hintText: 'Cari kategori atau catatan',
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                prefixIcon: const Padding(
+                  padding: EdgeInsets.only(left: 14, right: 8),
+                  child: DuitIcon(
+                    DuitIconKind.search,
+                    size: 20,
+                    color: DuitColors.muted,
+                  ),
+                ),
+                prefixIconConstraints: const BoxConstraints(),
                 suffixIcon: _query.isEmpty
                     ? null
                     : IconButton(
-                        icon: const Icon(Icons.close),
+                        icon: const DuitIcon(
+                          DuitIconKind.close,
+                          size: 20,
+                          color: DuitColors.muted,
+                        ),
                         tooltip: 'Hapus pencarian',
                         onPressed: () {
                           _searchController.clear();
@@ -273,7 +291,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
           ),
           SizedBox(
-            height: 52,
+            height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -340,16 +358,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 final groups = groupTransactionsByDay(filtered);
                 final now = DateTime.now();
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                   children: [
                     for (final entry in groups.entries) ...[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(2, 16, 2, 10),
+                        padding: const EdgeInsets.fromLTRB(0, 18, 0, 10),
                         child: Text(
                           dayGroupLabel(entry.key, now),
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
                             color: DuitColors.ink,
                           ),
                         ),
@@ -361,8 +379,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                               if (i > 0)
                                 const Divider(
                                   height: 1,
-                                  indent: 68,
-                                  color: DuitColors.line,
+                                  indent: 70,
+                                  color: DuitColors.divider,
                                 ),
                               TransactionRow(
                                 transaction: entry.value[i],
@@ -425,20 +443,29 @@ class _MemberFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        showCheckmark: false,
-        labelStyle: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: selected ? Colors.white : DuitColors.ink,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? DuitColors.blue : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? DuitColors.blue : DuitColors.line,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              color: selected ? Colors.white : DuitColors.ink,
+            ),
+          ),
         ),
-        selectedColor: DuitColors.blue,
-        backgroundColor: Colors.white,
-        side: const BorderSide(color: DuitColors.line),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        onSelected: (_) => onTap(),
       ),
     );
   }

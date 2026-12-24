@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/duit_icons.dart';
 import '../core/duit_theme.dart';
 import 'family/members_screen.dart';
 import 'home/home_screen.dart';
@@ -37,15 +38,39 @@ class _MainShellState extends State<MainShell> {
           const MembersScreen(),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: DuitColors.blue,
-        foregroundColor: Colors.white,
-        tooltip: 'Tambah transaksi',
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+      floatingActionButton: Container(
+        width: 56,
+        height: 56,
+        decoration: const BoxDecoration(
+          color: DuitColors.blue,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x551565C0),
+              blurRadius: 12,
+              offset: Offset(0, 6),
+            ),
+          ],
         ),
-        child: const Icon(Icons.add, size: 30),
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+            ),
+            child: const Center(
+              child: DuitIcon(
+                DuitIconKind.plus,
+                size: 28,
+                color: Colors.white,
+                strokeWidth: 2.2,
+              ),
+            ),
+          ),
+        ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: DuitBottomNav(index: _index, onChanged: _go),
@@ -77,61 +102,60 @@ class DuitBottomNav extends StatelessWidget {
         ),
         child: Row(
           children: [
-            _item(0, Icons.home_outlined, 'Beranda'),
-            _item(1, Icons.swap_horiz, 'Transaksi'),
+            _item(0, DuitIconKind.home, 'Beranda'),
+            _item(1, DuitIconKind.swap, 'Transaksi'),
             const Expanded(
               child: Padding(
-                padding: EdgeInsets.only(top: 34),
+                padding: EdgeInsets.only(top: 40),
                 child: Text(
                   'Tambah',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: DuitColors.blue,
                   ),
                 ),
               ),
             ),
-            _item(2, Icons.bar_chart, 'Laporan'),
-            _item(3, Icons.people_outline, 'Keluarga'),
+            _item(2, DuitIconKind.chart, 'Laporan'),
+            _item(3, DuitIconKind.family, 'Keluarga'),
           ],
         ),
       ),
     );
   }
 
-  Widget _item(int itemIndex, IconData icon, String label) {
+  Widget _item(int itemIndex, DuitIconKind icon, String label) {
     final selected = index == itemIndex;
-    final color = selected ? DuitColors.blue : DuitColors.muted;
+    final color = selected ? DuitColors.blue : DuitColors.navInactive;
     return Expanded(
       child: InkWell(
         onTap: () => onChanged(itemIndex),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          constraints: const BoxConstraints(minHeight: 62),
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
+                width: 52,
+                height: 32,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: selected
                       ? DuitColors.selectedTint
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(icon, color: color, size: 24),
+                child: DuitIcon(icon, color: color, size: 22),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                   color: color,
                 ),
               ),

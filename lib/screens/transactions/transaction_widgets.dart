@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/duit_icons.dart';
 import '../../core/duit_theme.dart';
 import '../../models/member_model.dart';
 import '../../models/transaction_model.dart';
@@ -15,6 +16,7 @@ class TransactionRow extends StatelessWidget {
   final MemberModel? owner;
   final String recorder;
   final String? dateLabel;
+  final bool categoryIcon;
   final VoidCallback onTap;
 
   const TransactionRow({
@@ -24,6 +26,7 @@ class TransactionRow extends StatelessWidget {
     required this.owner,
     required this.recorder,
     this.dateLabel,
+    this.categoryIcon = false,
     required this.onTap,
   });
 
@@ -40,16 +43,39 @@ class TransactionRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
         child: Row(
           children: [
-            if (owner != null)
-              MemberAvatar(member: owner!)
+            if (categoryIcon)
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: isIncome
+                      ? const Color(0xFFE6F4EA)
+                      : const Color(0xFFFDECEC),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: DuitIcon(
+                    isIncome ? DuitIconKind.arrowUp : DuitIconKind.arrowDown,
+                    size: 20,
+                    color: isIncome ? DuitColors.income : DuitColors.expense,
+                    strokeWidth: 2.2,
+                  ),
+                ),
+              )
+            else if (owner != null)
+              MemberAvatar(member: owner!, radius: 22)
             else
               const CircleAvatar(
-                radius: 20,
+                radius: 22,
                 backgroundColor: DuitColors.blue,
-                child: Icon(Icons.people, color: Colors.white, size: 20),
+                child: DuitIcon(
+                  DuitIconKind.family,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
             const SizedBox(width: 12),
             Expanded(
@@ -68,7 +94,7 @@ class TransactionRow extends StatelessWidget {
                   Text(
                     parts.join(' • '),
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 13,
                       color: DuitColors.muted,
                     ),
                   ),
@@ -79,7 +105,7 @@ class TransactionRow extends StatelessWidget {
             Text(
               signedRupiah(transaction.amount, isIncome: isIncome),
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: isIncome ? DuitColors.income : DuitColors.expense,
               ),

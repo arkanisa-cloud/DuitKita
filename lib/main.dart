@@ -93,6 +93,33 @@ class DuitKita extends StatelessWidget {
       theme: duitTheme(),
       themeMode: ThemeMode.light,
 
+      // Di layar lebar (pratinjau browser laptop) konten dibatasi selebar
+      // HP dan ditengahkan, menyerupai frame FigCraft 390px; di HP asli
+      // tetap penuh.
+      builder: (context, child) {
+        return ColoredBox(
+          color: const Color(0xFFE3EAF2),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: DuitColors.background,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x1A10243E),
+                      blurRadius: 32,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        );
+      },
+
       home: const AuthGate(),
     );
   }

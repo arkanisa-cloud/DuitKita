@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/duit_icons.dart';
 import '../../core/duit_theme.dart';
 import '../../core/money.dart';
 import '../../core/transaction_logic.dart';
@@ -62,7 +63,7 @@ class ReportsScreen extends ConsumerWidget {
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
         children: [
           PageHeader(
             title: 'Laporan',
@@ -72,41 +73,52 @@ class ReportsScreen extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(periodLabel),
-                  const Icon(Icons.chevron_right, size: 20),
+                  const DuitIcon(
+                    DuitIconKind.chevronRight,
+                    size: 18,
+                    color: DuitColors.blue,
+                  ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
+          Row(
             children: [
-              _PeriodChip(
-                label: 'Bulan ini',
-                selected: timeOption == TimeRangeOption.thisMonth,
-                onTap: () {
-                  ref.read(reportTimeRangeProvider.notifier).state =
-                      TimeRangeOption.thisMonth;
-                  ref.read(reportCustomRangeProvider.notifier).state = null;
-                },
+              Expanded(
+                child: _PeriodChip(
+                  label: 'Bulan ini',
+                  selected: timeOption == TimeRangeOption.thisMonth,
+                  onTap: () {
+                    ref.read(reportTimeRangeProvider.notifier).state =
+                        TimeRangeOption.thisMonth;
+                    ref.read(reportCustomRangeProvider.notifier).state = null;
+                  },
+                ),
               ),
-              _PeriodChip(
-                label: 'Bulan lalu',
-                selected: timeOption == TimeRangeOption.lastMonth,
-                onTap: () {
-                  ref.read(reportTimeRangeProvider.notifier).state =
-                      TimeRangeOption.lastMonth;
-                  ref.read(reportCustomRangeProvider.notifier).state = null;
-                },
+              const SizedBox(width: 8),
+              Expanded(
+                child: _PeriodChip(
+                  label: 'Bulan lalu',
+                  selected: timeOption == TimeRangeOption.lastMonth,
+                  onTap: () {
+                    ref.read(reportTimeRangeProvider.notifier).state =
+                        TimeRangeOption.lastMonth;
+                    ref.read(reportCustomRangeProvider.notifier).state = null;
+                  },
+                ),
               ),
-              _PeriodChip(
-                label: 'Pilih tanggal',
-                selected: timeOption == TimeRangeOption.custom,
-                onTap: () => _pickCustomRange(context, ref),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _PeriodChip(
+                  label: 'Pilih tanggal',
+                  selected: timeOption == TimeRangeOption.custom,
+                  onTap: () => _pickCustomRange(context, ref),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           analyticsAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(48),
@@ -136,69 +148,100 @@ class ReportsScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(22),
                     decoration: BoxDecoration(
                       color: DuitColors.blue,
                       borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _SummaryFigure(
-                                label: 'Masuk',
-                                value: signedRupiah(
-                                  data.totalIncome,
-                                  isIncome: true,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: _SummaryFigure(
-                                label: 'Keluar',
-                                value: signedRupiah(
-                                  data.totalExpense,
-                                  isIncome: false,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Selisih periode ini',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              signedRupiah(
-                                data.balance,
-                                isIncome: data.balance >= 0,
-                              ),
-                              style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x261565C0),
+                          blurRadius: 20,
+                          offset: Offset(0, 8),
                         ),
                       ],
                     ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            right: -52,
+                            bottom: -66,
+                            child: Container(
+                              width: 110,
+                              height: 110,
+                              decoration: const BoxDecoration(
+                                color: DuitColors.motif,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 15),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _SummaryFigure(
+                                        label: 'Masuk',
+                                        value: signedRupiah(
+                                          data.totalIncome,
+                                          isIncome: true,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: _SummaryFigure(
+                                        label: 'Keluar',
+                                        value: signedRupiah(
+                                          data.totalExpense,
+                                          isIncome: false,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                const Divider(color: Color(0x59FFFFFF)),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Selisih bulan ini',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: DuitColors.onBlueMuted,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      signedRupiah(
+                                        data.balance,
+                                        isIncome: data.balance >= 0,
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 26),
+                  const SizedBox(height: 20),
                   const Text(
                     'Pengeluaran per kategori',
                     style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                       color: DuitColors.ink,
                     ),
                   ),
@@ -213,7 +256,7 @@ class ReportsScreen extends ConsumerWidget {
                     )
                   else
                     DuitCard(
-                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
                       child: Column(
                         children: [
                           for (var i = 0; i < sortedCategories.length; i++)
@@ -236,41 +279,42 @@ class ReportsScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                  const SizedBox(height: 26),
+                  const SizedBox(height: 20),
                   const Text(
                     'Per anggota',
                     style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                       color: DuitColors.ink,
                     ),
                   ),
                   const SizedBox(height: 10),
                   DuitCard(
-                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                    padding: const EdgeInsets.fromLTRB(14, 10, 16, 8),
                     child: Column(
                       children: [
                         const Row(
                           children: [
                             Spacer(),
                             SizedBox(
-                              width: 104,
+                              width: 94,
                               child: Text(
                                 'Masuk',
                                 textAlign: TextAlign.right,
                                 style: TextStyle(
-                                  fontSize: 14,
+                                  fontSize: 12,
                                   color: DuitColors.muted,
                                 ),
                               ),
                             ),
                             SizedBox(
-                              width: 104,
+                              width: 94,
                               child: Text(
                                 'Keluar',
                                 textAlign: TextAlign.right,
                                 style: TextStyle(
-                                  fontSize: 14,
+                                  fontSize: 12,
                                   color: DuitColors.muted,
                                 ),
                               ),
@@ -279,16 +323,16 @@ class ReportsScreen extends ConsumerWidget {
                         ),
                         for (final member in members)
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            padding: const EdgeInsets.symmetric(vertical: 5),
                             child: Row(
                               children: [
-                                MemberAvatar(member: member, radius: 18),
+                                MemberAvatar(member: member, radius: 16),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     member.name,
                                     style: const TextStyle(
-                                      fontSize: 16,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                       color: DuitColors.ink,
                                     ),
@@ -296,7 +340,7 @@ class ReportsScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 SizedBox(
-                                  width: 104,
+                                  width: 94,
                                   child: Text(
                                     _memberTotal(
                                       periodTx,
@@ -305,14 +349,14 @@ class ReportsScreen extends ConsumerWidget {
                                     ),
                                     textAlign: TextAlign.right,
                                     style: const TextStyle(
-                                      fontSize: 15,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                       color: DuitColors.income,
                                     ),
                                   ),
                                 ),
                                 SizedBox(
-                                  width: 104,
+                                  width: 94,
                                   child: Text(
                                     _memberTotal(
                                       periodTx,
@@ -321,7 +365,7 @@ class ReportsScreen extends ConsumerWidget {
                                     ),
                                     textAlign: TextAlign.right,
                                     style: const TextStyle(
-                                      fontSize: 15,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                       color: DuitColors.expense,
                                     ),
@@ -379,20 +423,29 @@ class _PeriodChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      showCheckmark: false,
-      labelStyle: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: selected ? Colors.white : DuitColors.ink,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? DuitColors.blue : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? DuitColors.blue : DuitColors.line,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            color: selected ? Colors.white : DuitColors.ink,
+          ),
+        ),
       ),
-      selectedColor: DuitColors.blue,
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: DuitColors.line),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      onSelected: (_) => onTap(),
     );
   }
 }
@@ -407,13 +460,17 @@ class _SummaryFigure extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 15, color: Colors.white)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: DuitColors.onBlueMuted),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
           style: const TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
+            fontSize: 17,
+            letterSpacing: -0.2,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
         ),
@@ -439,7 +496,7 @@ class _CategoryBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final percent = (fraction * 100).round();
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -449,7 +506,7 @@ class _CategoryBar extends StatelessWidget {
                 child: Text(
                   name,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: DuitColors.ink,
                   ),
@@ -458,29 +515,29 @@ class _CategoryBar extends StatelessWidget {
               Text(
                 formatRupiah(amount),
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: DuitColors.ink,
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 44,
+                width: 38,
                 child: Text(
                   '$percent%',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 14, color: DuitColors.muted),
+                  style: const TextStyle(fontSize: 13, color: DuitColors.muted),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: fraction.clamp(0, 1),
-              minHeight: 10,
-              backgroundColor: DuitColors.line,
+              minHeight: 8,
+              backgroundColor: DuitColors.divider,
               valueColor: AlwaysStoppedAnimation(color),
             ),
           ),

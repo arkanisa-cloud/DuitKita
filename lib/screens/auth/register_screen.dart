@@ -96,13 +96,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Daftar dan buat keluarga')),
+      appBar: AppBar(
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
+        title: const Text('Daftar dan buat keluarga'),
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 390),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -114,7 +118,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       'Buat akun keluarga',
                       style: TextStyle(
                         fontSize: 22,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: DuitColors.ink,
                       ),
                     ),

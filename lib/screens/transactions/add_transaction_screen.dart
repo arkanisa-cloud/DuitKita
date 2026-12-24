@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/category_icons.dart';
+import '../../core/duit_icons.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../core/money.dart';
@@ -223,12 +224,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     return Scaffold(
       backgroundColor: DuitColors.background,
       appBar: AppBar(
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
         backgroundColor: DuitColors.background,
         foregroundColor: DuitColors.ink,
         elevation: 0,
         title: Text(
           _isEdit ? 'Ubah transaksi' : 'Tambah transaksi',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: membersAsync.when(
@@ -286,43 +289,47 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         _date.month == DateTime.now().month &&
         _date.day == DateTime.now().day;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
       children: [
-        SegmentedButton<TransactionType>(
-          showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
+        Container(
+          height: 50,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: DuitColors.segmentTrack,
+            borderRadius: BorderRadius.circular(16),
           ),
-          segments: const [
-            ButtonSegment(
-              value: TransactionType.expense,
-              icon: Icon(Icons.arrow_downward),
-              label: Text('Pengeluaran'),
-            ),
-            ButtonSegment(
-              value: TransactionType.income,
-              icon: Icon(Icons.arrow_upward),
-              label: Text('Pemasukan'),
-            ),
-          ],
-          selected: {_type},
-          onSelectionChanged: (selection) {
-            setState(() {
-              _type = selection.first;
-              _categoryId = null;
-              _errorText = null;
-            });
-          },
+          child: Row(
+            children: [
+              _TypeSegment(
+                label: 'Pengeluaran',
+                icon: DuitIconKind.arrowDown,
+                activeColor: DuitColors.expense,
+                selected: _type == TransactionType.expense,
+                onTap: () => setState(() {
+                  _type = TransactionType.expense;
+                  _categoryId = null;
+                  _errorText = null;
+                }),
+              ),
+              _TypeSegment(
+                label: 'Pemasukan',
+                icon: DuitIconKind.arrowUp,
+                activeColor: DuitColors.income,
+                selected: _type == TransactionType.income,
+                onTap: () => setState(() {
+                  _type = TransactionType.income;
+                  _categoryId = null;
+                  _errorText = null;
+                }),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         const Center(
           child: Text(
             'Jumlah',
-            style: TextStyle(fontSize: 15, color: DuitColors.muted),
+            style: TextStyle(fontSize: 14, color: DuitColors.muted),
           ),
         ),
         TextField(
@@ -332,53 +339,68 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           inputFormatters: [_ThousandsFormatter()],
           style: const TextStyle(
             fontSize: 40,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.8,
             color: DuitColors.ink,
           ),
           decoration: const InputDecoration(
             hintText: 'Rp 0',
-            hintStyle: TextStyle(color: DuitColors.muted),
+            hintStyle: TextStyle(color: DuitColors.placeholder),
             border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
             filled: false,
+            fillColor: Colors.transparent,
+            contentPadding: EdgeInsets.zero,
           ),
           onChanged: (_) => setState(() => _errorText = null),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
+        Row(
           children: [
-            for (final quick in _quickAmounts)
-              ActionChip(
-                label: Text('+ ${quick ~/ 1000} rb'),
-                labelStyle: const TextStyle(
-                  fontSize: 15,
-                  color: DuitColors.ink,
+            for (var i = 0; i < _quickAmounts.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  onTap: () => _addQuickAmount(_quickAmounts[i]),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: DuitColors.line),
+                    ),
+                    child: Text(
+                      '+ ${_quickAmounts[i] ~/ 1000} rb',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: DuitColors.blue,
+                      ),
+                    ),
+                  ),
                 ),
-                backgroundColor: Colors.white,
-                side: const BorderSide(color: DuitColors.line),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                ),
-                onPressed: () => _addQuickAmount(quick),
               ),
+            ],
           ],
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 22),
         const Text(
           'Untuk siapa?',
           style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
             color: DuitColors.ink,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         if (allowedMembers.isEmpty)
           const Text(
             'Belum ada anggota yang bisa kamu catatkan.',
-            style: TextStyle(fontSize: 15, color: DuitColors.muted),
+            style: TextStyle(fontSize: 14, color: DuitColors.muted),
           )
         else
           Wrap(
@@ -401,20 +423,21 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 ),
             ],
           ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 22),
         const Text(
           'Kategori',
           style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
             color: DuitColors.ink,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         if (categories.isEmpty)
           const Text(
             'Belum ada kategori untuk jenis ini. Buat lewat Kustom di bawah.',
-            style: TextStyle(fontSize: 15, color: DuitColors.muted),
+            style: TextStyle(fontSize: 14, color: DuitColors.muted),
           )
         else
           GridView.builder(
@@ -422,9 +445,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 4,
-              mainAxisSpacing: 16,
+              mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 0.82,
+              childAspectRatio: 80 / 76,
             ),
             itemCount: categories.length + 1,
             itemBuilder: (context, index) {
@@ -457,24 +480,34 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               );
             },
           ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         DuitCard(
           child: Column(
             children: [
               _FormRow(
                 label: 'Tanggal',
                 value: isToday
-                    ? 'Hari ini, ${formatTanggal(_date)}'
-                    : formatTanggal(_date),
+                    ? 'Hari ini, ${formatTanggalSingkat(_date)}'
+                    : formatTanggalSingkat(_date),
                 onTap: _pickDate,
               ),
-              const Divider(height: 1, color: DuitColors.line),
+              const Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: DuitColors.divider,
+              ),
               _FormRow(
                 label: 'Sumber dana',
                 value: _wallet,
                 onTap: _pickWallet,
               ),
-              const Divider(height: 1, color: DuitColors.line),
+              const Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: DuitColors.divider,
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -483,10 +516,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 child: Row(
                   children: [
                     const SizedBox(
-                      width: 110,
+                      width: 104,
                       child: Text(
                         'Keterangan',
-                        style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                        style: TextStyle(fontSize: 14, color: DuitColors.muted),
                       ),
                     ),
                     Expanded(
@@ -499,9 +532,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         ),
                         decoration: const InputDecoration(
                           hintText: 'Boleh kosong',
-                          hintStyle: TextStyle(color: DuitColors.muted),
+                          hintStyle: TextStyle(color: DuitColors.placeholder),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           filled: false,
+                          fillColor: Colors.transparent,
+                          contentPadding: EdgeInsets.zero,
                         ),
                       ),
                     ),
@@ -523,7 +560,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         FilledButton(
           onPressed: _saving
               ? null
@@ -533,13 +570,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 ),
           style: FilledButton.styleFrom(
             backgroundColor: DuitColors.blue,
-            minimumSize: const Size.fromHeight(60),
+            minimumSize: const Size.fromHeight(56),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(18),
             ),
             textStyle: const TextStyle(
+              fontFamily: 'Inter',
               fontSize: 17,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
           child: _saving
@@ -554,6 +592,64 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               : Text(_isEdit ? 'Simpan perubahan' : 'Simpan transaksi'),
         ),
       ],
+    );
+  }
+}
+
+class _TypeSegment extends StatelessWidget {
+  final String label;
+  final DuitIconKind icon;
+  final Color activeColor;
+  final bool selected;
+  final VoidCallback onTap;
+  const _TypeSegment({
+    required this.label,
+    required this.icon,
+    required this.activeColor,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? activeColor : DuitColors.muted;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          height: 42,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(13),
+            boxShadow: selected
+                ? const [
+                    BoxShadow(
+                      color: Color(0x1410243E),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DuitIcon(icon, size: 16, color: color, strokeWidth: 2.2),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -575,28 +671,28 @@ class _MemberChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 60),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFFE3EEFA) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? DuitColors.blue : DuitColors.line,
-            width: selected ? 2 : 1,
+            width: selected ? 1.6 : 1,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            MemberAvatar(member: member, radius: 18),
+            MemberAvatar(member: member, radius: 17),
             const SizedBox(width: 10),
             Text(
               label,
               style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                fontWeight: FontWeight.w400,
                 color: DuitColors.ink,
               ),
             ),
@@ -634,8 +730,8 @@ class _CategoryChoice extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Container(
-                width: 56,
-                height: 56,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.14),
                   shape: BoxShape.circle,
@@ -647,8 +743,8 @@ class _CategoryChoice extends StatelessWidget {
                 child: Text(
                   initial,
                   style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
                     color: color,
                   ),
                 ),
@@ -660,7 +756,12 @@ class _CategoryChoice extends StatelessWidget {
                   child: CircleAvatar(
                     radius: 10,
                     backgroundColor: DuitColors.blue,
-                    child: Icon(Icons.check, size: 13, color: Colors.white),
+                    child: DuitIcon(
+                      DuitIconKind.check,
+                      size: 12,
+                      color: Colors.white,
+                      strokeWidth: 2.4,
+                    ),
                   ),
                 ),
             ],
@@ -669,12 +770,12 @@ class _CategoryChoice extends StatelessWidget {
           Text(
             label,
             textAlign: TextAlign.center,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: DuitColors.ink,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              color: selected ? DuitColors.ink : DuitColors.muted,
             ),
           ),
         ],
@@ -699,28 +800,35 @@ class _FormRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: 40),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            Text(
-              label,
-              style: const TextStyle(fontSize: 15, color: DuitColors.muted),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 14, color: DuitColors.muted),
+              ),
             ),
-            const Spacer(),
             Flexible(
               child: Text(
                 value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.end,
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: DuitColors.ink,
                 ),
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, color: DuitColors.muted),
+            const DuitIcon(
+              DuitIconKind.chevronRight,
+              size: 18,
+              color: DuitColors.muted,
+            ),
           ],
         ),
       ),

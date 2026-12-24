@@ -109,15 +109,17 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
         title: const Text('Gabung keluarga'),
         actions: [TextButton(onPressed: _logout, child: const Text('Keluar'))],
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 390),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -129,7 +131,7 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
                       'Masukkan kode undangan',
                       style: TextStyle(
                         fontSize: 22,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: DuitColors.ink,
                       ),
                     ),

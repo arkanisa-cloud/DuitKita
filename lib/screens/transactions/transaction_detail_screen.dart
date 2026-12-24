@@ -27,12 +27,14 @@ class TransactionDetailScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: DuitColors.background,
       appBar: AppBar(
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
         backgroundColor: DuitColors.background,
         foregroundColor: DuitColors.ink,
         elevation: 0,
         title: const Text(
           'Detail transaksi',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: transactionsAsync.when(
@@ -67,15 +69,15 @@ class TransactionDetailScreen extends ConsumerWidget {
           final isIncome = transaction.isIncome;
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
             children: [
               DuitCard(
-                padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+                padding: const EdgeInsets.fromLTRB(20, 28, 20, 10),
                 child: Column(
                   children: [
                     Container(
-                      width: 72,
-                      height: 72,
+                      width: 56,
+                      height: 56,
                       decoration: BoxDecoration(
                         color: categoryColor.withValues(alpha: 0.14),
                         shape: BoxShape.circle,
@@ -86,18 +88,19 @@ class TransactionDetailScreen extends ConsumerWidget {
                             ? '?'
                             : categoryName[0].toUpperCase(),
                         style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
                           color: categoryColor,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     Text(
                       categoryName,
                       style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        letterSpacing: -0.2,
+                        fontWeight: FontWeight.w700,
                         color: DuitColors.ink,
                       ),
                     ),
@@ -105,8 +108,8 @@ class TransactionDetailScreen extends ConsumerWidget {
                     Text(
                       isIncome ? 'Pemasukan' : 'Pengeluaran',
                       style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
                         color: isIncome
                             ? DuitColors.income
                             : DuitColors.expense,
@@ -116,19 +119,20 @@ class TransactionDetailScreen extends ConsumerWidget {
                     Text(
                       '${isIncome ? '+' : '-'}${formatRupiah(transaction.amount)}',
                       style: const TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 34,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.6,
                         color: DuitColors.ink,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    const Divider(height: 1, color: DuitColors.line),
+                    const SizedBox(height: 17),
+                    const Divider(height: 1, color: DuitColors.divider),
                     _DetailRow(
                       label: 'Untuk',
                       value: owner?.name ?? 'Keluarga',
                       trailing: owner == null
                           ? null
-                          : MemberAvatar(member: owner, radius: 16),
+                          : MemberAvatar(member: owner, radius: 14),
                     ),
                     _DetailRow(
                       label: 'Dicatat oleh',
@@ -147,25 +151,25 @@ class TransactionDetailScreen extends ConsumerWidget {
                 ),
               ),
               if (transaction.note.trim().isNotEmpty) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 DuitCard(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
                         'Keterangan',
                         style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
                           color: DuitColors.ink,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
                         transaction.note.trim(),
                         style: const TextStyle(
-                          fontSize: 15,
+                          fontSize: 14,
                           height: 1.45,
                           color: DuitColors.muted,
                         ),
@@ -174,7 +178,7 @@ class TransactionDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
               if (canModify) ...[
                 Row(
                   children: [
@@ -189,32 +193,32 @@ class TransactionDetailScreen extends ConsumerWidget {
                         ),
                         style: FilledButton.styleFrom(
                           backgroundColor: DuitColors.blue,
-                          minimumSize: const Size.fromHeight(56),
+                          minimumSize: const Size.fromHeight(54),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           textStyle: const TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         child: const Text('Ubah'),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: FilledButton(
                         onPressed: () => _confirmDelete(context, ref),
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFFFDECEA),
                           foregroundColor: DuitColors.expense,
-                          minimumSize: const Size.fromHeight(56),
+                          minimumSize: const Size.fromHeight(54),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           textStyle: const TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         child: const Text('Hapus'),
@@ -222,19 +226,19 @@ class TransactionDetailScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Text(
                   owner?.id == user.memberId
                       ? 'Kamu bisa mengubah transaksi ini karena milikmu.'
                       : 'Kamu bisa mengubah transaksi ini karena milik ${owner?.name ?? 'keluarga'}.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 14, color: DuitColors.muted),
+                  style: const TextStyle(fontSize: 13, color: DuitColors.muted),
                 ),
               ] else
                 Text(
                   'Transaksi ini milik ${owner?.name ?? 'keluarga'}. Hanya Papa dan Mama yang bisa mengubahnya.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 14, color: DuitColors.muted),
+                  style: const TextStyle(fontSize: 13, color: DuitColors.muted),
                 ),
             ],
           );
@@ -335,18 +339,20 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(minHeight: 52),
+      constraints: const BoxConstraints(minHeight: 42),
       child: Row(
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 15, color: DuitColors.muted),
+            style: const TextStyle(fontSize: 14, color: DuitColors.muted),
           ),
           const Spacer(),
           if (trailing != null) ...[trailing!, const SizedBox(width: 8)],
           Flexible(
             child: Text(
               value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
               style: const TextStyle(
                 fontSize: 15,

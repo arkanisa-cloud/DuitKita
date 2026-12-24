@@ -102,9 +102,13 @@ class ProfileScreen extends ConsumerWidget {
     final isParent = userDoc.role == UserRole.parent;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil & pengaturan')),
+      appBar: AppBar(
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
+        title: const Text('Profil & pengaturan'),
+      ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         child: Column(
           children: [
             // Head Profile Section

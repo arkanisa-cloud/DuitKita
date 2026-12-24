@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/duit_icons.dart';
 import '../../core/duit_theme.dart';
 import '../../core/money.dart';
 import '../../core/enums.dart';
@@ -184,14 +185,14 @@ class MembersScreen extends ConsumerWidget {
         data: (members) {
           final total = balanceOf(transactions);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
             children: [
               PageHeader(
                 title: 'Keluarga',
                 subtitle:
                     '${members.length} anggota • Saldo total ${formatRupiah(total)}',
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               if (members.isEmpty)
                 const DuitCard(
                   padding: EdgeInsets.all(20),
@@ -202,7 +203,7 @@ class MembersScreen extends ConsumerWidget {
                 )
               else
                 DuitCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Column(
                     children: [
                       for (var i = 0; i < members.length; i++) ...[
@@ -210,10 +211,10 @@ class MembersScreen extends ConsumerWidget {
                           const Divider(
                             height: 1,
                             indent: 62,
-                            color: DuitColors.line,
+                            color: DuitColors.divider,
                           ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
                           child: Row(
                             children: [
                               MemberAvatar(member: members[i], radius: 24),
@@ -226,7 +227,7 @@ class MembersScreen extends ConsumerWidget {
                                       members[i].name,
                                       style: const TextStyle(
                                         fontSize: 17,
-                                        fontWeight: FontWeight.w800,
+                                        fontWeight: FontWeight.w700,
                                         color: DuitColors.ink,
                                       ),
                                     ),
@@ -234,7 +235,7 @@ class MembersScreen extends ConsumerWidget {
                                     Text(
                                       _roleLabel(members[i], userDoc?.memberId),
                                       style: const TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 13,
                                         color: DuitColors.muted,
                                       ),
                                     ),
@@ -250,8 +251,8 @@ class MembersScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
                                   color: DuitColors.ink,
                                 ),
                               ),
@@ -262,22 +263,23 @@ class MembersScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 14),
               const Text(
                 'Kelola',
                 style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                   color: DuitColors.ink,
                 ),
               ),
               const SizedBox(height: 10),
               DuitCard(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Column(
                   children: [
                     _MenuRow(
-                      icon: Icons.category_outlined,
+                      icon: DuitIconKind.grid,
                       title: 'Kelola kategori',
                       subtitle: 'Kategori bawaan + kustom',
                       onTap: () => Navigator.push(
@@ -289,11 +291,11 @@ class MembersScreen extends ConsumerWidget {
                     ),
                     const Divider(
                       height: 1,
-                      indent: 68,
-                      color: DuitColors.line,
+                      indent: 66,
+                      color: DuitColors.divider,
                     ),
                     _MenuRow(
-                      icon: Icons.mail_outline,
+                      icon: DuitIconKind.mail,
                       title: 'Kode undangan',
                       subtitle: isParent
                           ? 'Buat kode untuk anggota baru'
@@ -309,22 +311,22 @@ class MembersScreen extends ConsumerWidget {
                     ),
                     const Divider(
                       height: 1,
-                      indent: 68,
-                      color: DuitColors.line,
+                      indent: 66,
+                      color: DuitColors.divider,
                     ),
                     _MenuRow(
-                      icon: Icons.download_outlined,
+                      icon: DuitIconKind.download,
                       title: 'Ekspor data (CSV)',
                       subtitle: 'Unduh riwayat transaksi',
                       onTap: () => _soon(context),
                     ),
                     const Divider(
                       height: 1,
-                      indent: 68,
-                      color: DuitColors.line,
+                      indent: 66,
+                      color: DuitColors.divider,
                     ),
                     _MenuRow(
-                      icon: Icons.settings_outlined,
+                      icon: DuitIconKind.tune,
                       title: 'Profil & pengaturan',
                       subtitle: 'Nama keluarga dan akunmu',
                       onTap: () => Navigator.push(
@@ -362,13 +364,13 @@ class MembersScreen extends ConsumerWidget {
     return switch (member.role) {
       MemberRole.parent => 'Orang tua',
       MemberRole.sibling => 'Kakak',
-      MemberRole.child => 'Tanpa akun • dicatat keluarga',
+      MemberRole.child => 'Tanpa akun',
     };
   }
 }
 
 class _MenuRow extends StatelessWidget {
-  final IconData icon;
+  final DuitIconKind icon;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
@@ -388,13 +390,13 @@ class _MenuRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       child: Container(
         constraints: const BoxConstraints(minHeight: 68),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(
           children: [
             CircleAvatar(
               radius: 22,
               backgroundColor: DuitColors.selectedTint,
-              child: Icon(icon, color: DuitColors.blue, size: 22),
+              child: DuitIcon(icon, color: DuitColors.blue, size: 20),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -413,7 +415,7 @@ class _MenuRow extends StatelessWidget {
                   Text(
                     subtitle,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 13,
                       color: DuitColors.muted,
                     ),
                   ),
@@ -421,7 +423,11 @@ class _MenuRow extends StatelessWidget {
               ),
             ),
             if (enabled)
-              const Icon(Icons.chevron_right, color: DuitColors.muted),
+              const DuitIcon(
+                DuitIconKind.chevronRight,
+                size: 20,
+                color: DuitColors.muted,
+              ),
           ],
         ),
       ),

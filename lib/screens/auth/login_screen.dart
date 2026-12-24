@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/duit_icons.dart';
 import '../../core/duit_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/exceptions.dart';
@@ -115,9 +116,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+            padding: const EdgeInsets.fromLTRB(20, 52, 20, 24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 390),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -130,7 +131,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 32,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: DuitColors.ink,
                       ),
                     ),
@@ -138,39 +139,48 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const Text(
                       'Catatan keuangan keluarga',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 16, color: DuitColors.muted),
+                      style: TextStyle(fontSize: 15, color: DuitColors.muted),
                     ),
-                    const SizedBox(height: 40),
+                    const SizedBox(height: 46),
                     const Text(
                       'Selamat datang kembali',
                       style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                        letterSpacing: -0.3,
+                        fontWeight: FontWeight.w700,
                         color: DuitColors.ink,
                       ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
                       'Masuk untuk melihat keuangan keluarga.',
-                      style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                      style: TextStyle(fontSize: 14, color: DuitColors.muted),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 27),
                     const Text(
                       'Email',
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: DuitColors.ink,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 7),
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
                       decoration: const InputDecoration(
                         hintText: 'nama@email.com',
-                        prefixIcon: Icon(Icons.mail_outline),
+                        prefixIcon: Padding(
+                          padding: EdgeInsets.only(left: 14, right: 10),
+                          child: DuitIcon(
+                            DuitIconKind.mail,
+                            size: 20,
+                            color: DuitColors.muted,
+                          ),
+                        ),
+                        prefixIconConstraints: BoxConstraints(),
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
@@ -182,14 +192,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         const Expanded(
                           child: Text(
                             'Kata sandi',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: DuitColors.ink,
                             ),
@@ -208,15 +218,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       autofillHints: const [AutofillHints.password],
                       decoration: InputDecoration(
                         hintText: '••••••••',
-                        prefixIcon: const Icon(Icons.lock_outline),
+                        prefixIcon: const Padding(
+                          padding: EdgeInsets.only(left: 14, right: 10),
+                          child: DuitIcon(
+                            DuitIconKind.lock,
+                            size: 20,
+                            color: DuitColors.muted,
+                          ),
+                        ),
+                        prefixIconConstraints: const BoxConstraints(),
                         suffixIcon: IconButton(
                           tooltip: _showPassword
                               ? 'Sembunyikan kata sandi'
                               : 'Lihat kata sandi',
-                          icon: Icon(
+                          icon: DuitIcon(
                             _showPassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
+                                ? DuitIconKind.eyeOff
+                                : DuitIconKind.eye,
+                            size: 22,
+                            color: DuitColors.muted,
                           ),
                           onPressed: () =>
                               setState(() => _showPassword = !_showPassword),
@@ -232,7 +252,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     FilledButton(
                       onPressed: _isLoading ? null : _login,
                       child: _isLoading

@@ -229,6 +229,8 @@ class _CategorySettingsScreenState
       length: 2,
       child: Scaffold(
         appBar: AppBar(
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
           title: const Text('Kelola kategori'),
           bottom: const TabBar(
             tabs: [

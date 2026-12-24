@@ -159,6 +159,25 @@ String formatBulanTahun(DateTime date) =>
 String formatTanggal(DateTime date) =>
     '${date.day} ${_monthNames[date.month - 1]} ${date.year}';
 
+const _monthShort = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+/// "24 Des 2026", untuk baris form yang sempit (acuan 02).
+String formatTanggalSingkat(DateTime date) =>
+    '${date.day} ${_monthShort[date.month - 1]} ${date.year}';
+
 String formatTanggalLengkap(DateTime date) =>
     '${_dayNames[date.weekday - 1]}, ${formatTanggal(date)}';
 

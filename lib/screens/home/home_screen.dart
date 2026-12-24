@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/duit_icons.dart';
 import '../../core/enums.dart';
 import '../../core/money.dart';
 import '../../core/transaction_logic.dart';
@@ -93,13 +94,14 @@ class HomeScreen extends ConsumerWidget {
               .firstOrNull;
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: PageHeader(
+                      titleSize: 23,
                       title: greetingName.isEmpty
                           ? 'Halo'
                           : 'Halo, $greetingName',
@@ -109,47 +111,99 @@ class HomeScreen extends ConsumerWidget {
                   if (self != null) MemberAvatar(member: self, radius: 24),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 11),
               Container(
-                padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
                   color: DuitColors.blue,
                   borderRadius: BorderRadius.circular(24),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Saldo keluarga',
-                      style: TextStyle(fontSize: 15, color: Colors.white),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      formatRupiah(balanceOf(transactions)),
-                      style: const TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _MonthFigure(
-                            label: 'Masuk bulan ini',
-                            value: signedRupiah(monthIncome, isIncome: true),
-                          ),
-                        ),
-                        Expanded(
-                          child: _MonthFigure(
-                            label: 'Keluar bulan ini',
-                            value: signedRupiah(monthExpense, isIncome: false),
-                          ),
-                        ),
-                      ],
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x261565C0),
+                      blurRadius: 20,
+                      offset: Offset(0, 8),
                     ),
                   ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        right: -50,
+                        bottom: -68,
+                        child: Container(
+                          width: 128,
+                          height: 128,
+                          decoration: const BoxDecoration(
+                            color: DuitColors.motif,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: -34,
+                        bottom: -26,
+                        child: Container(
+                          width: 76,
+                          height: 76,
+                          decoration: const BoxDecoration(
+                            color: DuitColors.motifSoft,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 17),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Saldo keluarga',
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: DuitColors.onBlueMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatRupiah(balanceOf(transactions)),
+                              style: const TextStyle(
+                                fontSize: 34,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.6,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            const Divider(color: Color(0x59FFFFFF)),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _MonthFigure(
+                                    label: 'Masuk bulan ini',
+                                    value: signedRupiah(
+                                      monthIncome,
+                                      isIncome: true,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _MonthFigure(
+                                    label: 'Keluar bulan ini',
+                                    value: signedRupiah(
+                                      monthExpense,
+                                      isIncome: false,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
@@ -157,7 +211,7 @@ class HomeScreen extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: _Shortcut(
-                      icon: Icons.swap_horiz,
+                      icon: DuitIconKind.swap,
                       label: 'Transfer',
                       onTap: () => _soon(
                         context,
@@ -171,7 +225,7 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _Shortcut(
-                      icon: Icons.add,
+                      icon: DuitIconKind.plus,
                       label: 'Catat Adek',
                       onTap: () {
                         if (adek == null) {
@@ -197,28 +251,38 @@ class HomeScreen extends ConsumerWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _Shortcut(
-                      icon: Icons.bar_chart,
+                      icon: DuitIconKind.chart,
                       label: 'Laporan',
                       onTap: onOpenReports,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   const Expanded(
                     child: Text(
                       'Saldo anggota',
                       style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
                         color: DuitColors.ink,
                       ),
                     ),
                   ),
                   TextButton(
                     onPressed: onOpenFamily,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: EdgeInsets.zero,
+                      textStyle: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
                     child: const Text('Ketuk untuk detail'),
                   ),
                 ],
@@ -240,7 +304,7 @@ class HomeScreen extends ConsumerWidget {
                     crossAxisCount: 2,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 1.55,
+                    childAspectRatio: 168 / 90,
                   ),
                   itemCount: members.length,
                   itemBuilder: (context, index) {
@@ -252,14 +316,13 @@ class HomeScreen extends ConsumerWidget {
                       onTap: onOpenFamily,
                       borderRadius: BorderRadius.circular(20),
                       child: DuitCard(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.fromLTRB(16, 11, 12, 7),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Row(
                               children: [
-                                MemberAvatar(member: member, radius: 18),
+                                MemberAvatar(member: member, radius: 20),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -274,12 +337,13 @@ class HomeScreen extends ConsumerWidget {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 5),
                             Text(
                               formatRupiah(balance),
                               style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 17,
+                                letterSpacing: -0.2,
+                                fontWeight: FontWeight.w700,
                                 color: DuitColors.ink,
                               ),
                             ),
@@ -289,21 +353,31 @@ class HomeScreen extends ConsumerWidget {
                     );
                   },
                 ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   const Expanded(
                     child: Text(
                       'Transaksi terakhir',
                       style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
                         color: DuitColors.ink,
                       ),
                     ),
                   ),
                   TextButton(
                     onPressed: onOpenTransactions,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: EdgeInsets.zero,
+                      textStyle: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     child: const Text('Lihat semua'),
                   ),
                 ],
@@ -346,8 +420,8 @@ class HomeScreen extends ConsumerWidget {
                         if (i > 0)
                           const Divider(
                             height: 1,
-                            indent: 68,
-                            color: DuitColors.line,
+                            indent: 70,
+                            color: DuitColors.divider,
                           ),
                         TransactionRow(
                           transaction: recent[i],
@@ -364,6 +438,7 @@ class HomeScreen extends ConsumerWidget {
                               ? 'Keluarga'
                               : recorderName(recent[i], members, user),
                           dateLabel: _relativeDay(recent[i].date, now),
+                          categoryIcon: true,
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
@@ -403,13 +478,16 @@ class _MonthFigure extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 14, color: Colors.white)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: DuitColors.onBlueMuted),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
           style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
         ),
@@ -419,7 +497,7 @@ class _MonthFigure extends StatelessWidget {
 }
 
 class _Shortcut extends StatelessWidget {
-  final IconData icon;
+  final DuitIconKind icon;
   final String label;
   final VoidCallback onTap;
   const _Shortcut({
@@ -434,22 +512,29 @@ class _Shortcut extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 64),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        constraints: const BoxConstraints(minHeight: 50),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: DuitColors.line),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0A10243E),
+              blurRadius: 12,
+              offset: Offset(0, 3),
+            ),
+          ],
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: DuitColors.blue, size: 24),
-            const SizedBox(height: 6),
+            DuitIcon(icon, color: DuitColors.blue, size: 20),
+            const SizedBox(height: 3),
             Text(
               label,
               style: const TextStyle(
-                fontSize: 15,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: DuitColors.ink,
               ),
