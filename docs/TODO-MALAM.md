@@ -108,17 +108,17 @@ meng-undo transaksi keluarga uji tanpa error.
 
 ## Malam 3 — Uang antar anggota dan dashboard (25 Des 2026)
 
-- [ ] Transfer antaranggota: pengirim, penerima, nominal, catatan;
+- [x] Transfer antaranggota: pengirim, penerima, nominal, catatan;
       tidak dihitung pemasukan/pengeluaran keluarga, saldo per anggota
       berubah.
-- [ ] Sumber dana opsional Tunai/E-wallet/Bank di form, pilihan terakhir
+- [x] Sumber dana opsional Tunai/E-wallet/Bank di form, pilihan terakhir
       menjadi bawaan berikutnya.
-- [ ] Saldo awal per anggota saat anggota dibuat/diubah, dicatat sebagai
+- [x] Saldo awal per anggota saat anggota dibuat/diubah, dicatat sebagai
       titik mulai, bukan pemasukan bulan itu.
-- [ ] Dashboard baru: saldo besar = total saldo keluarga, card saldo
+- [x] Dashboard baru: saldo besar = total saldo keluarga, card saldo
       Papa/Mama/Kakak/Adek dengan warna masing-masing, ringkasan bulan
       ini, transaksi terakhir.
-- [ ] Halaman anggota dari card: saldo besar anggota itu, ringkasan per
+- [x] Halaman anggota dari card: saldo besar anggota itu, ringkasan per
       bulan, transaksi terakhirnya.
 
 Selesai bila: transfer Papa ke Adek mengubah saldo keduanya, total
