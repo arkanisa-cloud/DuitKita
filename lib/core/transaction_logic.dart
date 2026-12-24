@@ -153,6 +153,9 @@ const _dayNames = [
   'Minggu',
 ];
 
+String formatBulanTahun(DateTime date) =>
+    '${_monthNames[date.month - 1]} ${date.year}';
+
 String formatTanggal(DateTime date) =>
     '${date.day} ${_monthNames[date.month - 1]} ${date.year}';
 

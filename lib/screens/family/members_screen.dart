@@ -2,11 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/category_icons.dart';
+import '../../core/duit_theme.dart';
+import '../../core/money.dart';
 import '../../core/enums.dart';
+import '../../models/member_model.dart';
 import '../../core/exceptions.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/analytics_provider.dart' show balanceOf;
 import '../../providers/family_provider.dart';
+import '../../providers/transaction_provider.dart';
+import '../settings/category_settings_screen.dart';
+import '../settings/profile_screen.dart';
 import '../../services/invite_service.dart';
 
 /// Provider lokal untuk memanggil InviteService
@@ -48,12 +54,12 @@ class MembersScreen extends ConsumerWidget {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Kode Undangan Berhasil Dibuat'),
+          title: const Text('Kode undangan'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Berikan kode berikut kepada anggota keluarga baru Anda:',
+                'Berikan kode ini kepada anggota keluarga yang akan gabung:',
               ),
               const SizedBox(height: 16),
               SelectableText(
@@ -68,7 +74,7 @@ class MembersScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               Text(
                 'Berlaku hingga 7 hari.',
-                style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                style: TextStyle(color: DuitColors.muted, fontSize: 14),
               ),
             ],
           ),
@@ -79,12 +85,10 @@ class MembersScreen extends ConsumerWidget {
                 Clipboard.setData(ClipboardData(text: fullInviteCode));
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Kode undangan disalin ke clipboard!'),
-                  ),
+                  const SnackBar(content: Text('Kode undangan tersalin.')),
                 );
               },
-              child: const Text('Copy & Tutup'),
+              child: const Text('Salin & tutup'),
             ),
           ],
         ),
@@ -92,97 +96,334 @@ class MembersScreen extends ConsumerWidget {
     } on AppException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: DuitColors.expense,
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal membuat invite: $e'),
-            backgroundColor: Colors.red,
+            content: Text(
+              'Kode undangan belum bisa dibuat. Coba lagi sebentar.',
+            ),
+            backgroundColor: DuitColors.expense,
           ),
         );
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Membaca state async list anggota keluarga
-    final membersAsync = ref.watch(membersProvider);
-    // Membaca user saat ini untuk identifikasi Role (Parent?)
-    final userDoc = ref.watch(currentUserDocProvider).value;
-
-    final isParent = userDoc?.role == UserRole.parent;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Anggota Keluarga'),
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari akun?'),
+        content: const Text(
+          'Kamu perlu masuk lagi dengan email dan kata sandi untuk '
+          'melihat keuangan keluarga.',
+        ),
         actions: [
-          // Render tombol invite cuma jika user tersebut adalah Parent
-          if (isParent && userDoc != null)
-            IconButton(
-              icon: const Icon(Icons.person_add),
-              tooltip: 'Undang Anggota',
-              onPressed: () =>
-                  _generateInvite(context, ref, userDoc.familyId!, userDoc.uid),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DuitColors.expense,
+              minimumSize: const Size(120, 52),
             ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar'),
+          ),
         ],
       ),
-      body: membersAsync.when(
+    );
+    if (confirmed == true) {
+      await ref.read(authServiceProvider).logout();
+    }
+  }
+
+  void _soon(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ekspor data segera hadir'),
+        content: const Text(
+          'Unduh riwayat transaksi sebagai CSV sedang disiapkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final membersAsync = ref.watch(membersProvider);
+    final transactions = ref.watch(transactionsProvider).value ?? [];
+    final userDoc = ref.watch(currentUserDocProvider).value;
+    final isParent = userDoc?.role == UserRole.parent;
+
+    return SafeArea(
+      child: membersAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => FriendlyState(
+          icon: Icons.cloud_off,
+          title: 'Anggota belum termuat',
+          message: 'Periksa koneksi lalu coba lagi.',
+          actionLabel: 'Coba lagi',
+          onAction: () => ref.invalidate(membersProvider),
+        ),
         data: (members) {
-          if (members.isEmpty) {
-            return const Center(child: Text('Belum ada anggota keluarga.'));
-          }
-
-          return ListView.builder(
-            itemCount: members.length,
-            padding: const EdgeInsets.all(16.0),
-            itemBuilder: (context, index) {
-              final member = members[index];
-              final memberColor = parseHexColor(
-                member.color,
-                fallback: Colors.green,
-              );
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: memberColor.withValues(alpha: 0.2),
-                    child: Text(
-                      member.name.isNotEmpty
-                          ? member.name[0].toUpperCase()
-                          : '?',
-                      style: TextStyle(
-                        color: memberColor,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+          final total = balanceOf(transactions);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            children: [
+              PageHeader(
+                title: 'Keluarga',
+                subtitle:
+                    '${members.length} anggota • Saldo total ${formatRupiah(total)}',
+              ),
+              const SizedBox(height: 20),
+              if (members.isEmpty)
+                const DuitCard(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'Belum ada anggota keluarga.',
+                    style: TextStyle(fontSize: 15, color: DuitColors.muted),
                   ),
-                  title: Text(
-                    member.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    member.role.name.toUpperCase(),
-                    style: TextStyle(
-                      color: member.isParent
-                          ? Colors.purple[700]
-                          : Colors.grey[700],
-                      fontWeight: member.isParent
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                    ),
+                )
+              else
+                DuitCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < members.length; i++) ...[
+                        if (i > 0)
+                          const Divider(
+                            height: 1,
+                            indent: 62,
+                            color: DuitColors.line,
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            children: [
+                              MemberAvatar(member: members[i], radius: 24),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      members[i].name,
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                        color: DuitColors.ink,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _roleLabel(members[i], userDoc?.memberId),
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        color: DuitColors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                formatRupiah(
+                                  balanceOf(
+                                    transactions.where(
+                                      (t) => t.forMemberId == members[i].id,
+                                    ),
+                                  ),
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: DuitColors.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              );
-            },
+              const SizedBox(height: 26),
+              const Text(
+                'Kelola',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  color: DuitColors.ink,
+                ),
+              ),
+              const SizedBox(height: 10),
+              DuitCard(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Column(
+                  children: [
+                    _MenuRow(
+                      icon: Icons.category_outlined,
+                      title: 'Kelola kategori',
+                      subtitle: 'Kategori bawaan + kustom',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CategorySettingsScreen(),
+                        ),
+                      ),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 68,
+                      color: DuitColors.line,
+                    ),
+                    _MenuRow(
+                      icon: Icons.mail_outline,
+                      title: 'Kode undangan',
+                      subtitle: isParent
+                          ? 'Buat kode untuk anggota baru'
+                          : 'Hanya orang tua yang bisa melihat',
+                      onTap: isParent && userDoc != null
+                          ? () => _generateInvite(
+                              context,
+                              ref,
+                              userDoc.familyId!,
+                              userDoc.uid,
+                            )
+                          : null,
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 68,
+                      color: DuitColors.line,
+                    ),
+                    _MenuRow(
+                      icon: Icons.download_outlined,
+                      title: 'Ekspor data (CSV)',
+                      subtitle: 'Unduh riwayat transaksi',
+                      onTap: () => _soon(context),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 68,
+                      color: DuitColors.line,
+                    ),
+                    _MenuRow(
+                      icon: Icons.settings_outlined,
+                      title: 'Profil & pengaturan',
+                      subtitle: 'Nama keluarga dan akunmu',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ProfileScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: DuitColors.expense,
+                    minimumSize: const Size.fromHeight(56),
+                  ),
+                  onPressed: () => _logout(context, ref),
+                  child: const Text('Keluar dari akun'),
+                ),
+              ),
+            ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Gagal memuat anggota: $e')),
+      ),
+    );
+  }
+
+  String _roleLabel(MemberModel member, String? myMemberId) {
+    if (member.id == myMemberId) return 'Kamu';
+    return switch (member.role) {
+      MemberRole.parent => 'Orang tua',
+      MemberRole.sibling => 'Kakak',
+      MemberRole.child => 'Tanpa akun • dicatat keluarga',
+    };
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  const _MenuRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 68),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: DuitColors.selectedTint,
+              child: Icon(icon, color: DuitColors.blue, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: enabled ? DuitColors.ink : DuitColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: DuitColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (enabled)
+              const Icon(Icons.chevron_right, color: DuitColors.muted),
+          ],
+        ),
       ),
     );
   }

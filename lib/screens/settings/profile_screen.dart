@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/duit_theme.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../providers/auth_provider.dart';
@@ -60,22 +61,27 @@ class ProfileScreen extends ConsumerWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Nama keluarga berhasil diperbarui!'),
-              backgroundColor: Colors.green,
+              backgroundColor: DuitColors.income,
             ),
           );
         }
       } on AppException catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+            SnackBar(
+              content: Text(e.message),
+              backgroundColor: DuitColors.expense,
+            ),
           );
         }
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Terjadi error unhandled: $e'),
-              backgroundColor: Colors.red,
+              content: Text(
+                'Nama keluarga belum bisa diubah. Coba lagi sebentar.',
+              ),
+              backgroundColor: DuitColors.expense,
             ),
           );
         }
@@ -96,16 +102,16 @@ class ProfileScreen extends ConsumerWidget {
     final isParent = userDoc.role == UserRole.parent;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil & Pengaturan')),
+      appBar: AppBar(title: const Text('Profil & pengaturan')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
           children: [
             // Head Profile Section
             const CircleAvatar(
-              radius: 50,
-              backgroundColor: Colors.blueAccent,
-              child: Icon(Icons.person, size: 50, color: Colors.white),
+              radius: 44,
+              backgroundColor: DuitColors.blue,
+              child: Icon(Icons.person_outline, size: 44, color: Colors.white),
             ),
             const SizedBox(height: 16),
             Text(
@@ -116,16 +122,17 @@ class ProfileScreen extends ConsumerWidget {
             Text(
               userDoc.email,
               style: Theme.of(context).textTheme.bodyLarge
-                  ?.copyWith(color: Colors.grey[700]),
+                  ?.copyWith(color: DuitColors.muted),
             ),
             const SizedBox(height: 8),
             Chip(
-              backgroundColor: isParent ? Colors.purple[100] : Colors.blue[100],
+              backgroundColor: DuitColors.selectedTint,
+              side: const BorderSide(color: DuitColors.line),
               label: Text(
-                userDoc.role?.name.toUpperCase() ?? 'UNKNOWN',
-                style: TextStyle(
-                  color: isParent ? Colors.purple[900] : Colors.blue[900],
-                  fontWeight: FontWeight.bold,
+                isParent ? 'Orang tua' : 'Kakak',
+                style: const TextStyle(
+                  color: DuitColors.blue,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -137,10 +144,9 @@ class ProfileScreen extends ConsumerWidget {
               data: (family) {
                 if (family == null) return const SizedBox.shrink();
 
-                return Card(
-                  elevation: 0,
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                return DuitCard(
                   child: ListTile(
+                    minTileHeight: 72,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 8,
@@ -170,7 +176,10 @@ class ProfileScreen extends ConsumerWidget {
                 );
               },
               loading: () => const Center(child: LinearProgressIndicator()),
-              error: (e, _) => Text('Gagal sinkronisasi data keluarga: $e'),
+              error: (e, _) => const Text(
+                'Data keluarga belum termuat. Periksa koneksi lalu coba lagi.',
+                style: TextStyle(color: DuitColors.muted),
+              ),
             ),
 
             const SizedBox(height: 48),
@@ -181,12 +190,12 @@ class ProfileScreen extends ConsumerWidget {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  foregroundColor: Colors.red,
-                  side: const BorderSide(color: Colors.red),
+                  foregroundColor: DuitColors.expense,
+                  side: const BorderSide(color: DuitColors.line),
                 ),
                 icon: const Icon(Icons.logout),
                 label: const Text(
-                  'Keluar dari Akun (Logout)',
+                  'Keluar dari akun',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 onPressed: () async {
@@ -194,9 +203,9 @@ class ProfileScreen extends ConsumerWidget {
                   final bool? logout = await showDialog<bool>(
                     context: context,
                     builder: (ctx) => AlertDialog(
-                      title: const Text('Logout'),
+                      title: const Text('Keluar dari akun?'),
                       content: const Text(
-                        'Apakah anda yakin ingin mengakhiri sesi?',
+                        'Kamu perlu masuk lagi untuk melihat keuangan keluarga.',
                       ),
                       actions: [
                         TextButton(
@@ -205,11 +214,11 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red,
+                            backgroundColor: DuitColors.expense,
                           ),
                           onPressed: () => Navigator.pop(ctx, true),
                           child: const Text(
-                            'Logout',
+                            'Keluar',
                             style: TextStyle(color: Colors.white),
                           ),
                         ),

@@ -7,7 +7,6 @@ import '../../models/category_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
-import 'add_transaction_screen.dart';
 import 'transaction_detail_screen.dart';
 import 'transaction_widgets.dart';
 
@@ -220,41 +219,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final user = ref.watch(currentUserDocProvider).value;
     final extraFilters = _filter.activeCount - (_memberId != null ? 1 : 0);
 
-    return Scaffold(
-      backgroundColor: DuitColors.background,
-      appBar: AppBar(
-        backgroundColor: DuitColors.background,
-        foregroundColor: DuitColors.ink,
-        elevation: 0,
-        title: const Text(
-          'Transaksi',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => _openFilterSheet(categories),
-            icon: const Icon(Icons.tune, color: DuitColors.blue),
-            label: Text(
-              extraFilters > 0 ? 'Saring ($extraFilters)' : 'Saring',
-              style: const TextStyle(
-                color: DuitColors.blue,
-                fontWeight: FontWeight.w700,
-              ),
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
+            child: Row(
+              children: [
+                const Expanded(child: PageHeader(title: 'Transaksi')),
+                TextButton.icon(
+                  onPressed: () => _openFilterSheet(categories),
+                  icon: const Icon(Icons.tune, color: DuitColors.blue),
+                  label: Text(
+                    extraFilters > 0 ? 'Saring ($extraFilters)' : 'Saring',
+                    style: const TextStyle(
+                      color: DuitColors.blue,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: DuitColors.blue,
-        foregroundColor: Colors.white,
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
-        ),
-        child: const Icon(Icons.add),
-      ),
-      body: Column(
-        children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
             child: TextField(

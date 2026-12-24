@@ -23,7 +23,10 @@ const _quickAmounts = [10000, 20000, 50000, 100000];
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final TransactionModel? existing;
 
-  const AddTransactionScreen({super.key, this.existing});
+  /// Pemilik awal, mis. dari shortcut "Catat Adek" di dashboard.
+  final String? initialMemberId;
+
+  const AddTransactionScreen({super.key, this.existing, this.initialMemberId});
 
   @override
   ConsumerState<AddTransactionScreen> createState() =>
@@ -50,7 +53,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final existing = widget.existing;
     _type = existing?.type ?? TransactionType.expense;
     _categoryId = existing?.categoryId;
-    _memberId = existing?.forMemberId;
+    _memberId = existing?.forMemberId ?? widget.initialMemberId;
     _date = existing?.date ?? DateTime.now();
     _wallet = (existing?.wallet.isNotEmpty ?? false)
         ? existing!.wallet

@@ -103,6 +103,29 @@ AnalyticsData summarizeTransactions(
   );
 }
 
+/// Rentang tanggal periode laporan terpilih.
+(DateTime, DateTime) reportRange(
+  TimeRangeOption option,
+  DateTimeRange? custom,
+  DateTime now,
+) {
+  return switch (option) {
+    TimeRangeOption.thisMonth => (
+      DateTime(now.year, now.month, 1),
+      DateTime(now.year, now.month + 1, 0),
+    ),
+    TimeRangeOption.lastMonth => (
+      DateTime(now.year, now.month - 1, 1),
+      DateTime(now.year, now.month, 0),
+    ),
+    TimeRangeOption.custom when custom != null => (custom.start, custom.end),
+    TimeRangeOption.custom => (
+      DateTime(now.year, now.month, 1),
+      DateTime(now.year, now.month + 1, 0),
+    ),
+  };
+}
+
 /// Provider analitik: mendengarkan transaksi dan pilihan periode,
 /// lalu menghitung ulang ringkasannya.
 final analyticsProvider = Provider<AsyncValue<AnalyticsData>>((ref) {
@@ -112,26 +135,7 @@ final analyticsProvider = Provider<AsyncValue<AnalyticsData>>((ref) {
 
   return transactionsAsync.when(
     data: (transactions) {
-      final now = DateTime.now();
-      final (start, end) = switch (timeOption) {
-        TimeRangeOption.thisMonth => (
-          DateTime(now.year, now.month, 1),
-          DateTime(now.year, now.month + 1, 0),
-        ),
-        TimeRangeOption.lastMonth => (
-          DateTime(now.year, now.month - 1, 1),
-          DateTime(now.year, now.month, 0),
-        ),
-        TimeRangeOption.custom when customRange != null => (
-          customRange.start,
-          customRange.end,
-        ),
-        // Custom belum dipilih: pakai bulan ini.
-        TimeRangeOption.custom => (
-          DateTime(now.year, now.month, 1),
-          DateTime(now.year, now.month + 1, 0),
-        ),
-      };
+      final (start, end) = reportRange(timeOption, customRange, DateTime.now());
       return AsyncValue.data(summarizeTransactions(transactions, start, end));
     },
     loading: () => const AsyncValue.loading(),

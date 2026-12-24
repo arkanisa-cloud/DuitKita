@@ -14,9 +14,9 @@ class FirestorePaths {
 class DefaultColors {
   DefaultColors._();
 
-  static const String parent = '#4CAF50';
-  static const String sibling = '#2196F3';
-  static const String child = '#FF9800';
+  static const String parent = '#1D6FB8';
+  static const String sibling = '#2E7D5B';
+  static const String child = '#9C5E10';
 
   static const List<String> palette = [
     '#4CAF50', // Green

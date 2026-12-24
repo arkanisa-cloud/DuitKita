@@ -47,7 +47,6 @@ dependencies:
   # UUID
   uuid: ^4.7.0
   intl: ^0.20.3
-  fl_chart: ^1.3.2
   material_ui: ^1.14.0
 
 dev_dependencies:

@@ -1,461 +1,461 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
-import '../../core/category_icons.dart';
+import '../../core/enums.dart';
 import '../../core/money.dart';
 import '../../core/transaction_logic.dart';
-import '../../providers/analytics_provider.dart';
+import '../../providers/analytics_provider.dart' show balanceOf;
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../transactions/add_transaction_screen.dart';
 import '../transactions/transaction_detail_screen.dart';
-import '../transactions/transactions_screen.dart';
+import '../transactions/transaction_widgets.dart';
 
-// IMPORT 4 HALAMAN YANG SEBELUMNYA "TERSEMBUNYI"
-import '../settings/category_settings_screen.dart';
-import '../settings/profile_screen.dart';
-import '../reports/reports_screen.dart';
-import '../family/members_screen.dart';
+/// Dashboard acuan 01: saldo keluarga satu fokus, shortcut, saldo
+/// anggota, transaksi terakhir. Saldo awal & transfer menyusul Malam 3,
+/// jadi saldo di sini murni pemasukan dikurangi pengeluaran tercatat.
+class HomeScreen extends ConsumerWidget {
+  final VoidCallback onOpenTransactions;
+  final VoidCallback onOpenReports;
+  final VoidCallback onOpenFamily;
 
-class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    required this.onOpenTransactions,
+    required this.onOpenReports,
+    required this.onOpenFamily,
+  });
 
-  @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  String? _selectedMemberFilterId;
-
-  @override
-  Widget build(BuildContext context) {
-    final transactionsAsync = ref.watch(transactionsProvider);
-    final membersAsync = ref.watch(membersProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('DuitKita Dashboard'),
-        // Tombol Logout dipindah ke ProfileScreen agar AppBar lebih bersih
+  void _soon(BuildContext context, String title, String message) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Mengerti'),
+          ),
+        ],
       ),
+    );
+  }
 
-      // TAMBAHAN BARU: MENU SAMPING (DRAWER)
-      drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DrawerHeader(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              child: const Column(
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final transactionsAsync = ref.watch(transactionsProvider);
+    final members = ref.watch(membersProvider).value ?? [];
+    final categories = ref.watch(categoriesProvider).value ?? [];
+    final user = ref.watch(currentUserDocProvider).value;
+    final now = DateTime.now();
+    final self = members.where((m) => m.id == user?.memberId).firstOrNull;
+    final greetingName = self?.name ?? user?.name ?? '';
+
+    return SafeArea(
+      child: transactionsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => FriendlyState(
+          icon: Icons.cloud_off,
+          title: 'Dashboard belum termuat',
+          message: 'Periksa koneksi lalu coba lagi.',
+          actionLabel: 'Coba lagi',
+          onAction: () => ref.invalidate(transactionsProvider),
+        ),
+        data: (transactions) {
+          final monthTx = transactions
+              .where(
+                (t) => t.date.month == now.month && t.date.year == now.year,
+              )
+              .toList();
+          final monthIncome = monthTx
+              .where((t) => t.isIncome)
+              .fold(0, (sum, t) => sum + t.amount);
+          final monthExpense = monthTx
+              .where((t) => !t.isIncome)
+              .fold(0, (sum, t) => sum + t.amount);
+          final sorted = [...transactions]
+            ..sort((a, b) {
+              final byDate = b.date.compareTo(a.date);
+              if (byDate != 0) return byDate;
+              return (b.createdAt ?? DateTime(0)).compareTo(
+                a.createdAt ?? DateTime(0),
+              );
+            });
+          final recent = sorted.take(5).toList();
+          final adek = members
+              .where(
+                (m) =>
+                    m.role == MemberRole.child &&
+                    (user == null || canRecordFor(user, m)),
+              )
+              .firstOrNull;
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Icon(
-                    Icons.account_balance_wallet,
-                    size: 48,
-                    color: Colors.white,
+                  Expanded(
+                    child: PageHeader(
+                      title: greetingName.isEmpty
+                          ? 'Halo'
+                          : 'Halo, $greetingName',
+                      subtitle: formatTanggalLengkap(now),
+                    ),
                   ),
-                  SizedBox(height: 8),
-                  Text(
-                    'Menu DuitKita',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
+                  if (self != null) MemberAvatar(member: self, radius: 24),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: DuitColors.blue,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Saldo keluarga',
+                      style: TextStyle(fontSize: 15, color: Colors.white),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      formatRupiah(balanceOf(transactions)),
+                      style: const TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MonthFigure(
+                            label: 'Masuk bulan ini',
+                            value: signedRupiah(monthIncome, isIncome: true),
+                          ),
+                        ),
+                        Expanded(
+                          child: _MonthFigure(
+                            label: 'Keluar bulan ini',
+                            value: signedRupiah(monthExpense, isIncome: false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _Shortcut(
+                      icon: Icons.swap_horiz,
+                      label: 'Transfer',
+                      onTap: () => _soon(
+                        context,
+                        'Transfer segera hadir',
+                        'Pindah uang antaranggota sedang disiapkan. '
+                            'Sementara, catat sebagai pengeluaran dan '
+                            'pemasukan biasa.',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _Shortcut(
+                      icon: Icons.add,
+                      label: 'Catat Adek',
+                      onTap: () {
+                        if (adek == null) {
+                          _soon(
+                            context,
+                            'Profil Adek belum ada',
+                            'Tambahkan profil Adek dulu dari menu '
+                                'Keluarga, lalu transaksi untuknya bisa '
+                                'dicatat dari sini.',
+                          );
+                          return;
+                        }
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                AddTransactionScreen(initialMemberId: adek.id),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _Shortcut(
+                      icon: Icons.bar_chart,
+                      label: 'Laporan',
+                      onTap: onOpenReports,
                     ),
                   ),
                 ],
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.swap_horiz, color: Colors.blue),
-              title: const Text('Transaksi'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const TransactionsScreen()),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.bar_chart, color: Colors.blue),
-              title: const Text('Laporan & Analitik'),
-              onTap: () {
-                Navigator.pop(context); // Tutup drawer
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ReportsScreen()),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.category, color: Colors.orange),
-              title: const Text('Kelola Kategori'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const CategorySettingsScreen(),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.family_restroom, color: Colors.green),
-              title: const Text('Anggota Keluarga'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MembersScreen()),
-                );
-              },
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.settings, color: Colors.grey),
-              title: const Text('Profil & Pengaturan'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-
-      body: transactionsAsync.when(
-        data: (transactions) {
-          final now = DateTime.now();
-          final currentMonthTransactions = transactions.where((t) {
-            return t.date.month == now.month && t.date.year == now.year;
-          }).toList();
-
-          final summary = summarizeTransactions(
-            currentMonthTransactions,
-            DateTime(now.year, now.month, 1),
-            DateTime(now.year, now.month + 1, 0),
-          );
-          final totalIncome = summary.totalIncome;
-          final totalExpense = summary.totalExpense;
-          final balance = summary.balance;
-
-          final filteredTransactions = _selectedMemberFilterId == null
-              ? transactions
-              : transactions
-                    .where((t) => t.forMemberId == _selectedMemberFilterId)
-                    .toList();
-
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Card(
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    color: Theme.of(context).colorScheme.primaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Sisa Saldo Bulan Ini',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            formatRupiah(balance),
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: balance >= 0
-                                      ? Colors.green[800]
-                                      : Colors.red[800],
-                                ),
-                          ),
-                          const SizedBox(height: 24),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.arrow_downward,
-                                        color: Colors.green,
-                                        size: 16,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Pemasukan',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    formatRupiah(totalIncome),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.green,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        'Pengeluaran',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.arrow_upward,
-                                        color: Colors.red,
-                                        size: 16,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    formatRupiah(totalExpense),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.red,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: membersAsync.when(
-                  data: (members) {
-                    if (members.isEmpty) return const SizedBox.shrink();
-                    return SizedBox(
-                      height: 50,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: members.length + 1,
-                        itemBuilder: (context, index) {
-                          if (index == 0) {
-                            final isSelected = _selectedMemberFilterId == null;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8.0),
-                              child: ChoiceChip(
-                                label: const Text('Semua'),
-                                selected: isSelected,
-                                onSelected: (val) {
-                                  if (val) {
-                                    setState(
-                                      () => _selectedMemberFilterId = null,
-                                    );
-                                  }
-                                },
-                              ),
-                            );
-                          }
-                          final member = members[index - 1];
-                          final isSelected =
-                              _selectedMemberFilterId == member.id;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8.0),
-                            child: ChoiceChip(
-                              label: Text(member.name),
-                              selected: isSelected,
-                              backgroundColor: Colors.transparent,
-                              onSelected: (val) {
-                                setState(() {
-                                  _selectedMemberFilterId = val
-                                      ? member.id
-                                      : null;
-                                });
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                  loading: () => const SizedBox.shrink(),
-                  error: (e, _) => const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
+              const SizedBox(height: 26),
+              Row(
+                children: [
+                  const Expanded(
                     child: Text(
-                      'Anggota belum termuat. Periksa koneksi lalu coba lagi.',
+                      'Saldo anggota',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: DuitColors.ink,
+                      ),
                     ),
                   ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
-                  child: Row(
-                    children: [
-                      const Text(
-                        'Transaksi Terakhir',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const TransactionsScreen(),
-                          ),
-                        ),
-                        child: const Text('Lihat semua'),
-                      ),
-                    ],
+                  TextButton(
+                    onPressed: onOpenFamily,
+                    child: const Text('Ketuk untuk detail'),
                   ),
-                ),
+                ],
               ),
-              if (filteredTransactions.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(48.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.receipt_long,
-                          size: 64,
-                          color: Colors.grey[400],
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Belum ada transaksi.',
-                          style: TextStyle(color: Colors.grey[600]),
-                        ),
-                      ],
-                    ),
+              const SizedBox(height: 6),
+              if (members.isEmpty)
+                const DuitCard(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'Anggota keluarga belum termuat.',
+                    style: TextStyle(fontSize: 15, color: DuitColors.muted),
                   ),
                 )
               else
-                SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    final t = filteredTransactions[index];
-                    final categoryList =
-                        ref.watch(categoriesProvider).value ?? [];
-
-                    final iconName =
-                        categoryList
-                            .where((c) => c.id == t.categoryId)
-                            .firstOrNull
-                            ?.icon ??
-                        'category';
-
-                    final isIncome = t.isIncome;
-                    final sign = isIncome ? '+' : '-';
-                    final amountColor = isIncome ? Colors.green : Colors.red;
-                    final members = membersAsync.value ?? [];
-                    final user = ref.watch(currentUserDocProvider).value;
-                    final owner = members
-                        .where((m) => m.id == t.forMemberId)
-                        .firstOrNull;
-                    final recorder = user == null
-                        ? ''
-                        : recorderName(t, members, user);
-                    final ownerLabel = owner?.name ?? 'Keluarga';
-
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      elevation: 0.5,
-                      child: ListTile(
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                TransactionDetailScreen(transactionId: t.id),
-                          ),
-                        ),
-                        leading: CircleAvatar(
-                          backgroundColor: amountColor.withValues(alpha: 0.1),
-                          child: Icon(
-                            categoryIcon(iconName),
-                            color: amountColor,
-                          ),
-                        ),
-                        title: Text(
-                          t.title,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          recorder.isEmpty || recorder == ownerLabel
-                              ? '$ownerLabel • ${DateFormat('dd MMM yyyy').format(t.date)}'
-                              : '$ownerLabel • dicatat $recorder',
-                        ),
-                        trailing: Text(
-                          '$sign ${formatRupiah(t.amount)}',
-                          style: TextStyle(
-                            color: amountColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 1.55,
+                  ),
+                  itemCount: members.length,
+                  itemBuilder: (context, index) {
+                    final member = members[index];
+                    final balance = balanceOf(
+                      transactions.where((t) => t.forMemberId == member.id),
+                    );
+                    return InkWell(
+                      onTap: onOpenFamily,
+                      borderRadius: BorderRadius.circular(20),
+                      child: DuitCard(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Row(
+                              children: [
+                                MemberAvatar(member: member, radius: 18),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    member.name,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: DuitColors.ink,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              formatRupiah(balance),
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: DuitColors.ink,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     );
-                  }, childCount: filteredTransactions.length),
+                  },
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              const SizedBox(height: 26),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Transaksi terakhir',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: DuitColors.ink,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onOpenTransactions,
+                    child: const Text('Lihat semua'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (recent.isEmpty)
+                DuitCard(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.receipt_long_outlined,
+                        size: 44,
+                        color: DuitColors.muted,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Belum ada transaksi.',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: DuitColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Ketuk tombol Tambah di bawah untuk mencatat '
+                        'yang pertama.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                DuitCard(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < recent.length; i++) ...[
+                        if (i > 0)
+                          const Divider(
+                            height: 1,
+                            indent: 68,
+                            color: DuitColors.line,
+                          ),
+                        TransactionRow(
+                          transaction: recent[i],
+                          categoryName:
+                              categories
+                                  .where((c) => c.id == recent[i].categoryId)
+                                  .firstOrNull
+                                  ?.name ??
+                              recent[i].title,
+                          owner: members
+                              .where((m) => m.id == recent[i].forMemberId)
+                              .firstOrNull,
+                          recorder: user == null
+                              ? 'Keluarga'
+                              : recorderName(recent[i], members, user),
+                          dateLabel: _relativeDay(recent[i].date, now),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => TransactionDetailScreen(
+                                transactionId: recent[i].id,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, stack) => const Center(
-          child: Padding(
-            padding: EdgeInsets.all(32),
-            child: Text(
-              'Transaksi belum termuat. Periksa koneksi lalu coba lagi.',
-              textAlign: TextAlign.center,
-            ),
+      ),
+    );
+  }
+
+  String _relativeDay(DateTime date, DateTime now) {
+    final day = DateTime(date.year, date.month, date.day);
+    final today = DateTime(now.year, now.month, now.day);
+    if (day == today) return 'Hari ini';
+    if (day == today.subtract(const Duration(days: 1))) return 'Kemarin';
+    return formatTanggal(date);
+  }
+}
+
+class _MonthFigure extends StatelessWidget {
+  final String label;
+  final String value;
+  const _MonthFigure({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 14, color: Colors.white)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: Colors.white,
           ),
         ),
-      ),
+      ],
+    );
+  }
+}
 
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const AddTransactionScreen(),
+class _Shortcut extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _Shortcut({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: DuitColors.line),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: DuitColors.blue, size: 24),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: DuitColors.ink,
+              ),
             ),
-          );
-        },
-        child: const Icon(Icons.add),
+          ],
+        ),
       ),
     );
   }

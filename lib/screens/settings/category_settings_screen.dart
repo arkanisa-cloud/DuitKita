@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/category_icons.dart';
+import '../../core/duit_theme.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../providers/auth_provider.dart';
@@ -129,7 +130,7 @@ class _CategorySettingsScreenState
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text('Kategori berhasil ditambahkan!'),
-                              backgroundColor: Colors.green,
+                              backgroundColor: DuitColors.income,
                             ),
                           );
                         }
@@ -138,7 +139,7 @@ class _CategorySettingsScreenState
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(e.message),
-                              backgroundColor: Colors.red,
+                              backgroundColor: DuitColors.expense,
                             ),
                           );
                         }
@@ -177,7 +178,9 @@ class _CategorySettingsScreenState
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: DuitColors.expense,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Hapus', style: TextStyle(color: Colors.white)),
           ),
@@ -208,8 +211,8 @@ class _CategorySettingsScreenState
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Gagal menghapus: $e'),
-              backgroundColor: Colors.red,
+              content: Text('Kategori belum bisa dihapus. Coba lagi sebentar.'),
+              backgroundColor: DuitColors.expense,
             ),
           );
         }
@@ -226,17 +229,14 @@ class _CategorySettingsScreenState
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Kelola Kategori'),
+          title: const Text('Kelola kategori'),
           bottom: const TabBar(
             tabs: [
               Tab(
                 text: 'Pengeluaran',
-                icon: Icon(Icons.arrow_upward, size: 16),
+                icon: Icon(Icons.arrow_downward, size: 18),
               ),
-              Tab(
-                text: 'Pemasukan',
-                icon: Icon(Icons.arrow_downward, size: 16),
-              ),
+              Tab(text: 'Pemasukan', icon: Icon(Icons.arrow_upward, size: 18)),
             ],
           ),
         ),
@@ -249,18 +249,33 @@ class _CategorySettingsScreenState
             return TabBarView(
               children: [
                 // TAB PENGELUARAN
-                _buildCategoryList(expenses, Colors.red, userDoc?.familyId),
+                _buildCategoryList(
+                  expenses,
+                  DuitColors.expense,
+                  userDoc?.familyId,
+                ),
                 // TAB PEMASUKAN
-                _buildCategoryList(incomes, Colors.green, userDoc?.familyId),
+                _buildCategoryList(
+                  incomes,
+                  DuitColors.income,
+                  userDoc?.familyId,
+                ),
               ],
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Gagal memuat kategori: $e')),
+          error: (e, _) => const FriendlyState(
+            icon: Icons.cloud_off,
+            title: 'Kategori belum termuat',
+            message: 'Periksa koneksi lalu coba lagi.',
+          ),
         ),
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: FloatingActionButton.extended(
+          backgroundColor: DuitColors.blue,
+          foregroundColor: Colors.white,
           onPressed: () => _showAddCategoryDialog(context, ref),
-          child: const Icon(Icons.add),
+          icon: const Icon(Icons.add),
+          label: const Text('Kategori'),
         ),
       ),
     );
@@ -297,7 +312,7 @@ class _CategorySettingsScreenState
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(e.message),
-                                backgroundColor: Colors.red,
+                                backgroundColor: DuitColors.expense,
                               ),
                             );
                           }
@@ -316,24 +331,32 @@ class _CategorySettingsScreenState
       padding: const EdgeInsets.only(bottom: 80, top: 16),
       itemBuilder: (context, index) {
         final category = categories[index];
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: colorTheme.withValues(alpha: 0.1),
-              child: Icon(categoryIcon(category.icon), color: colorTheme),
-            ),
-            title: Text(
-              category.name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.grey),
-              onPressed: () {
-                if (familyId != null) {
-                  _deleteCategory(context, ref, familyId, category.id);
-                }
-              },
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+          child: DuitCard(
+            child: ListTile(
+              minTileHeight: 64,
+              leading: CircleAvatar(
+                backgroundColor: colorTheme.withValues(alpha: 0.1),
+                child: Icon(categoryIcon(category.icon), color: colorTheme),
+              ),
+              title: Text(
+                category.name,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: DuitColors.ink,
+                ),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline, color: DuitColors.muted),
+                tooltip: 'Hapus kategori',
+                onPressed: () {
+                  if (familyId != null) {
+                    _deleteCategory(context, ref, familyId, category.id);
+                  }
+                },
+              ),
             ),
           ),
         );
