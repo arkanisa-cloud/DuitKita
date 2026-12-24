@@ -143,17 +143,17 @@ dan grafik terbaca jelas di layar HP.
 
 ## Malam 5 — Tampilan ramah Papa/Mama dan offline (27 Des 2026)
 
-- [ ] Navigasi bawah 4 tab (Dashboard, Transaksi, Laporan, Keluarga)
+- [x] Navigasi bawah 4 tab (Dashboard, Transaksi, Laporan, Keluarga)
       dengan tombol tambah besar selalu terlihat.
-- [ ] Tema biru seperti BRI dari dasar `#1565C0`, nama panggilan
+- [x] Tema biru seperti BRI dari dasar `#1565C0`, nama panggilan
       Papa/Mama/Kakak/Adek, warna anggota konsisten di semua layar.
-- [ ] Huruf dan target sentuh besar, bahasa Indonesia sederhana,
+- [x] Huruf dan target sentuh besar, bahasa Indonesia sederhana,
       keadaan kosong yang ramah dengan tombol aksi.
-- [ ] Catat offline wajib jalan: transaksi tersimpan lokal, tanda
+- [x] Catat offline wajib jalan: transaksi tersimpan lokal, tanda
       "belum tersinkron" jelas, sinkron otomatis saat online, tidak dobel.
-- [ ] Lupa password lewat email, ganti nama/warna anggota, pengaturan
+- [x] Lupa password lewat email, ganti nama/warna anggota, pengaturan
       akun di tab Keluarga.
-- [ ] Tanpa mode gelap: acuan desain final Arkan 24 Des 2026 menolak
+- [x] Tanpa mode gelap: acuan desain final Arkan 24 Des 2026 menolak
       dark mode, jadi tema terang biru BRI konsisten di semua layar.
 
 Selesai bila: Arkan mencatat dalam mode pesawat, menyalakan internet,
