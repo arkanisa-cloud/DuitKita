@@ -64,7 +64,32 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
         run: |
-          npx --yes firebase-tools@latest deploy \
-            --only firestore:rules \
-            --project flutter-firebase-app-cd11b \
-            --non-interactive
+          # Service account terbatas tidak punya izin serviceusage yang
+          # dituntut firebase-tools, jadi deploy langsung lewat Rules API:
+          # buat ruleset dari firestore.rules, lalu arahkan release
+          # cloud.firestore ke ruleset itu.
+          gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet
+          TOKEN=$(gcloud auth print-access-token)
+          export TOKEN
+          python3 - <<'PY'
+          import json, os, urllib.request
+          project = "flutter-firebase-app-cd11b"
+          token = os.environ["TOKEN"]
+          def call(method, url, body=None):
+              req = urllib.request.Request(url, method=method,
+                  data=json.dumps(body).encode() if body else None,
+                  headers={"Authorization": f"Bearer {token}",
+                           "Content-Type": "application/json"})
+              with urllib.request.urlopen(req) as r:
+                  return json.loads(r.read() or b"{}")
+          content = open("firestore.rules").read()
+          ruleset = call("POST",
+              f"https://firebaserules.googleapis.com/v1/projects/{project}/rulesets",
+              {"source": {"files": [{"name": "firestore.rules", "content": content}]}})
+          print("ruleset:", ruleset["name"])
+          release = call("PATCH",
+              f"https://firebaserules.googleapis.com/v1/projects/{project}/releases/cloud.firestore",
+              {"release": {"name": f"projects/{project}/releases/cloud.firestore",
+                           "rulesetName": ruleset["name"]}})
+          print("release:", release.get("name"), "->", release.get("rulesetName"))
+          PY
