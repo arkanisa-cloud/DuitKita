@@ -13,7 +13,7 @@ found=0
 for i in $(seq 1 24); do
   sleep 5
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "Login DuitKita"; then
+  if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "Catatan keuangan keluarga"; then
     echo "Layar Login DuitKita tampil setelah $((i * 5)) detik"
     found=1
     break
