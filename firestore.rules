@@ -1,129 +1,310 @@
 rules_version = '2';
 
+// DuitKita — isolasi per keluarga + hak per peran (matriks spesifikasi):
+// - Papa/Mama (parent): semua transaksi dan anggota keluarganya.
+// - Kakak (sibling): melihat semua, hanya mencatat/mengubah/menghapus
+//   miliknya dan Adek (child), termasuk kedua ujung transfer.
+// - Adek (child): tanpa akun.
+// - Kode undangan: tidak bisa didaftar, hanya diambil persis oleh calon
+//   yang belum punya keluarga; maks 3 hari, sekali pakai.
+// - Dokumen users tidak bisa dipakai naik peran/pindah keluarga: kolom
+//   familyId/memberId/role hanya terisi lewat buat-keluarga atau gabung
+//   dengan undangan sah dalam transaksi yang sama (getAfter).
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ─── Helper Functions ───────────────────────────
-    function isLoggedIn() {
+    function signedIn() {
       return request.auth != null;
     }
 
-    function getUserDoc() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
     }
 
-    function userFamilyId() {
-      return getUserDoc().familyId;
+    function hasUserDoc() {
+      return signedIn() && exists(userDocPath(request.auth.uid));
     }
 
-    function userRole() {
-      return getUserDoc().role;
+    function myData() {
+      return get(userDocPath(request.auth.uid)).data;
     }
 
-    function userMemberId() {
-      return getUserDoc().memberId;
+    function noFamilyFields(data) {
+      return (!('familyId' in data) || data.familyId == null)
+        && (!('memberId' in data) || data.memberId == null)
+        && (!('role' in data) || data.role == null);
     }
 
-    function isParent() {
-      return userRole() == 'parent';
+    function iHaveNoFamily() {
+      return signedIn() && (!hasUserDoc() || noFamilyFields(myData()));
     }
 
-    function isSibling() {
-      return userRole() == 'sibling';
+    function isMemberOf(familyId) {
+      return hasUserDoc() && myData().get('familyId', null) == familyId;
     }
 
-    function isFamilyMember(familyId) {
-      return isLoggedIn() && userFamilyId() == familyId;
+    function myRole() {
+      return myData().get('role', null);
     }
 
-    // Cek role member target
-    function getMemberRole(familyId, memberId) {
-      return get(/databases/$(database)/documents/families/$(familyId)/members/$(memberId)).data.role;
+    function isParentOf(familyId) {
+      return isMemberOf(familyId) && myRole() == 'parent';
     }
 
-    // Cek apakah forMemberId = milik sibling sendiri ATAU child
-    function siblingCanAccessTransaction(familyId, forMemberId) {
-      return forMemberId == userMemberId() || getMemberRole(familyId, forMemberId) == 'child';
+    function memberPath(familyId, memberId) {
+      return /databases/$(database)/documents/families/$(familyId)/members/$(memberId);
     }
 
-    // Cek user belum punya family (untuk join flow)
-    function hasNoFamily() {
-      let doc = getUserDoc();
-      return !('familyId' in doc) || doc.familyId == null;
+    function memberExists(familyId, memberId) {
+      return memberId is string && exists(memberPath(familyId, memberId));
+    }
+
+    // Kakak hanya menyentuh dirinya dan anggota child (Adek).
+    function siblingCan(familyId, memberId) {
+      return memberId == myData().get('memberId', null)
+        || (memberExists(familyId, memberId)
+            && get(memberPath(familyId, memberId)).data.get('role', null) == 'child');
+    }
+
+    function invitePath(familyId, code) {
+      return /databases/$(database)/documents/families/$(familyId)/invites/$(code);
+    }
+
+    // Undangan sah SEBELUM transaksi gabung: ada, belum dipakai,
+    // belum kedaluwarsa, peran dan keluarga cocok.
+    function inviteValidBefore(familyId, code, role) {
+      return code is string
+        && exists(invitePath(familyId, code))
+        && get(invitePath(familyId, code)).data.get('isUsed', true) == false
+        && get(invitePath(familyId, code)).data.get('expiredAt', request.time) > request.time
+        && get(invitePath(familyId, code)).data.get('role', null) == role
+        && get(invitePath(familyId, code)).data.get('familyId', null) == familyId;
+    }
+
+    function inviteConsumedAfter(familyId, code) {
+      return existsAfter(invitePath(familyId, code))
+        && getAfter(invitePath(familyId, code)).data.get('isUsed', false) == true;
+    }
+
+    // Bukti gabung dalam transaksi yang sama: anggota baru milikku,
+    // peran sama dengan undangan, undangan terpakai, users menunjuk ke sini.
+    function joinProof(uid, familyId, memberId, role) {
+      return role in ['parent', 'sibling']
+        && existsAfter(memberPath(familyId, memberId))
+        && getAfter(memberPath(familyId, memberId)).data.get('userId', null) == uid
+        && getAfter(memberPath(familyId, memberId)).data.get('role', null) == role
+        && 'inviteCode' in getAfter(memberPath(familyId, memberId)).data
+        && inviteValidBefore(
+             familyId,
+             getAfter(memberPath(familyId, memberId)).data.inviteCode,
+             role)
+        && inviteConsumedAfter(
+             familyId,
+             getAfter(memberPath(familyId, memberId)).data.inviteCode);
+    }
+
+    // Bukti buat keluarga baru dalam batch yang sama (daftar orang tua).
+    function registerProof(uid, familyId, memberId) {
+      return familyId is string && memberId is string
+        && !exists(/databases/$(database)/documents/families/$(familyId))
+        && existsAfter(/databases/$(database)/documents/families/$(familyId))
+        && getAfter(/databases/$(database)/documents/families/$(familyId))
+             .data.get('createdBy', null) == uid
+        && existsAfter(memberPath(familyId, memberId))
+        && getAfter(memberPath(familyId, memberId)).data.get('userId', null) == uid
+        && getAfter(memberPath(familyId, memberId)).data.get('role', null) == 'parent';
+    }
+
+    function userDocAfterMatches(uid, familyId, memberId, role) {
+      return existsAfter(userDocPath(uid))
+        && getAfter(userDocPath(uid)).data.get('familyId', null) == familyId
+        && getAfter(userDocPath(uid)).data.get('memberId', null) == memberId
+        && getAfter(userDocPath(uid)).data.get('role', null) == role;
     }
 
     // ─── users/{uid} ────────────────────────────────
     match /users/{uid} {
-      allow read: if isLoggedIn() && request.auth.uid == uid;
-      allow create: if isLoggedIn() && request.auth.uid == uid;
-      allow update: if isLoggedIn() && request.auth.uid == uid;
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if signedIn() && request.auth.uid == uid && (
+        noFamilyFields(request.resource.data)
+        || (request.resource.data.get('role', null) == 'parent'
+            && registerProof(uid,
+                 request.resource.data.get('familyId', null),
+                 request.resource.data.get('memberId', null)))
+        || (iHaveNoFamily()
+            && joinProof(uid,
+                 request.resource.data.get('familyId', null),
+                 request.resource.data.get('memberId', null),
+                 request.resource.data.get('role', null)))
+      );
+      allow update: if signedIn() && request.auth.uid == uid && (
+        // Ganti nama/email akun sendiri saja.
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'email'])
+        // Gabung keluarga: dari belum punya keluarga, dengan bukti undangan.
+        || (noFamilyFields(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['name', 'email', 'familyId', 'memberId', 'role'])
+            && joinProof(uid,
+                 request.resource.data.get('familyId', null),
+                 request.resource.data.get('memberId', null),
+                 request.resource.data.get('role', null)))
+      );
       allow delete: if false;
     }
 
     // ─── families/{familyId} ────────────────────────
     match /families/{familyId} {
-      allow read: if isFamilyMember(familyId);
-      allow create: if isLoggedIn() && hasNoFamily();
-      allow update: if isFamilyMember(familyId) && isParent();
+      allow get: if isMemberOf(familyId);
+      allow list: if false;
+      allow create: if iHaveNoFamily()
+        && request.resource.data.get('createdBy', null) == request.auth.uid
+        && existsAfter(userDocPath(request.auth.uid))
+        && userDocAfterMatches(request.auth.uid, familyId,
+             getAfter(userDocPath(request.auth.uid)).data.get('memberId', null),
+             'parent');
+      allow update: if isParentOf(familyId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name']);
       allow delete: if false;
 
       // ─── members/{memberId} ───────────────────
       match /members/{memberId} {
-        allow read: if isFamilyMember(familyId);
+        allow get, list: if isMemberOf(familyId);
 
-        allow create: if isLoggedIn() && (
-          (isFamilyMember(familyId) && isParent()) ||
-          hasNoFamily()
-        );
+        allow create: if signedIn()
+          && request.resource.data.get('role', null)
+               in ['parent', 'sibling', 'child']
+          && request.resource.data.get('openingBalance', 0) is int
+          && request.resource.data.get('openingBalance', 0) >= 0
+          && (
+            // Orang tua menambah profil tanpa akun (mis. Adek).
+            (isParentOf(familyId)
+             && request.resource.data.get('userId', null) == null)
+            // Gabung dengan undangan sah, dalam transaksi yang sama.
+            || (iHaveNoFamily()
+                && request.resource.data.get('userId', null) == request.auth.uid
+                && 'inviteCode' in request.resource.data
+                && inviteValidBefore(familyId,
+                     request.resource.data.inviteCode,
+                     request.resource.data.role)
+                && inviteConsumedAfter(familyId, request.resource.data.inviteCode)
+                && userDocAfterMatches(request.auth.uid, familyId, memberId,
+                     request.resource.data.role))
+            // Daftar + buat keluarga dalam batch yang sama.
+            || (request.resource.data.get('role', null) == 'parent'
+                && request.resource.data.get('userId', null) == request.auth.uid
+                && registerProof(request.auth.uid, familyId, memberId)
+                && userDocAfterMatches(request.auth.uid, familyId, memberId,
+                     'parent'))
+          );
 
-        allow update: if isFamilyMember(familyId) && isParent();
-        allow delete: if isFamilyMember(familyId) && isParent();
+        // Orang tua mengubah nama/warna/saldo awal/arsip; peran dan
+        // kaitan akun tidak bisa diganti lewat aplikasi.
+        allow update: if isParentOf(familyId)
+          && request.resource.data.get('role', null)
+               == resource.data.get('role', null)
+          && request.resource.data.get('userId', null)
+               == resource.data.get('userId', null)
+          && request.resource.data.get('openingBalance', 0) is int
+          && request.resource.data.get('openingBalance', 0) >= 0;
+
+        // Anggota diarsipkan (isActive false), tidak dihapus permanen.
+        allow delete: if false;
       }
 
       // ─── transactions/{transactionId} ─────────
       match /transactions/{transactionId} {
-        allow read: if isFamilyMember(familyId);
+        function txShape(data) {
+          return data.get('amount', 0) is int
+            && data.amount > 0
+            && data.get('type', null) in ['income', 'expense', 'transfer']
+            && memberExists(familyId, data.get('forMemberId', null))
+            && (data.type != 'transfer' || (
+                  memberExists(familyId, data.get('fromMemberId', null))
+                  && memberExists(familyId, data.get('toMemberId', null))
+                  && data.fromMemberId != data.toMemberId
+                  && data.forMemberId == data.fromMemberId
+                ));
+        }
 
-        allow create: if isFamilyMember(familyId) && (
-          isParent() ||
-          (isSibling() && siblingCanAccessTransaction(familyId, request.resource.data.forMemberId))
-        );
+        function txAccessible(data) {
+          return myRole() == 'parent'
+            || (myRole() == 'sibling'
+                && siblingCan(familyId, data.get('forMemberId', null))
+                && (data.get('type', null) != 'transfer' || (
+                      siblingCan(familyId, data.get('fromMemberId', null))
+                      && siblingCan(familyId, data.get('toMemberId', null))
+                    )));
+        }
 
-        allow update: if isFamilyMember(familyId) && (
-          isParent() ||
-          (isSibling() && siblingCanAccessTransaction(familyId, resource.data.forMemberId))
-        );
+        allow get, list: if isMemberOf(familyId);
 
-        allow delete: if isFamilyMember(familyId) && (
-          isParent() ||
-          (isSibling() && siblingCanAccessTransaction(familyId, resource.data.forMemberId))
-        );
+        allow create: if isMemberOf(familyId)
+          && txShape(request.resource.data)
+          && txAccessible(request.resource.data);
+
+        // Isi lama dan isi baru dua-duanya harus dalam hak pengubah,
+        // jadi transaksi tidak bisa dipindah ke Papa/Mama.
+        allow update: if isMemberOf(familyId)
+          && txShape(request.resource.data)
+          && txAccessible(resource.data)
+          && txAccessible(request.resource.data)
+          && request.resource.data.get('createdBy', null)
+               == resource.data.get('createdBy', null);
+
+        allow delete: if isMemberOf(familyId)
+          && txAccessible(resource.data);
       }
 
       // ─── categories/{categoryId} ──────────────
       match /categories/{categoryId} {
-        allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId) && (isParent() || isSibling());
-        allow update: if isFamilyMember(familyId) && (isParent() || isSibling());
-        allow delete: if isFamilyMember(familyId) && (isParent() || isSibling());
+        allow get, list: if isMemberOf(familyId);
+        allow create: if isMemberOf(familyId)
+          && myRole() in ['parent', 'sibling']
+          && request.resource.data.get('type', null) in ['income', 'expense'];
+        allow update: if isMemberOf(familyId)
+          && myRole() in ['parent', 'sibling'];
+        // Kategori sistem diarsipkan, bukan dihapus; custom boleh dihapus.
+        allow delete: if isMemberOf(familyId)
+          && myRole() in ['parent', 'sibling']
+          && resource.data.get('isSystem', false) == false;
       }
 
       // ─── invites/{code} ───────────────────────
       match /invites/{code} {
-        allow read: if isLoggedIn();
-        allow create: if isFamilyMember(familyId) && isParent();
-        allow delete: if isFamilyMember(familyId) && isParent();
+        // Daftar kode hanya untuk orang tua keluarga ini. Calon yang
+        // belum punya keluarga hanya bisa mengambil kode persis yang
+        // ia ketik, tidak bisa mendaftar/menebak dari daftar.
+        allow list: if isParentOf(familyId);
+        allow get: if isParentOf(familyId) || iHaveNoFamily();
 
-        allow update: if isLoggedIn() && (
-          (isFamilyMember(familyId) && isParent()) ||
-          (
-            hasNoFamily()
-            && resource.data.isUsed == false
-            && request.resource.data.isUsed == true
-            && resource.data.expiredAt > request.time
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isUsed'])
-          )
-        );
+        allow create: if isParentOf(familyId)
+          && code.size() >= 8
+          && request.resource.data.get('familyId', null) == familyId
+          && request.resource.data.get('role', null) in ['parent', 'sibling']
+          && request.resource.data.get('isUsed', true) == false
+          && request.resource.data.get('createdBy', null) == request.auth.uid
+          && request.resource.data.get('expiredAt', request.time) is timestamp
+          && request.resource.data.expiredAt > request.time
+          && request.resource.data.expiredAt
+               <= request.time + duration.value(3, 'd');
+
+        // Sekali pakai: hanya kolom isUsed false -> true oleh calon
+        // yang dalam transaksi yang sama benar-benar bergabung.
+        allow update: if iHaveNoFamily()
+          && resource.data.get('isUsed', true) == false
+          && request.resource.data.get('isUsed', false) == true
+          && resource.data.get('expiredAt', request.time) > request.time
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['isUsed'])
+          && existsAfter(userDocPath(request.auth.uid))
+          && getAfter(userDocPath(request.auth.uid)).data
+               .get('familyId', null) == familyId;
+
+        allow delete: if isParentOf(familyId);
       }
     }
   }

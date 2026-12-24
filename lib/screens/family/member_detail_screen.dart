@@ -1,0 +1,566 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/enums.dart';
+import '../../core/exceptions.dart';
+import '../../core/money.dart';
+import '../../core/offline_write.dart';
+import '../../core/transaction_logic.dart';
+import '../../models/transaction_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/family_provider.dart';
+import '../../providers/transaction_provider.dart';
+import '../transactions/add_transaction_screen.dart';
+import '../transactions/transaction_detail_screen.dart';
+import 'edit_member_dialog.dart';
+import '../transactions/transaction_widgets.dart';
+
+/// Halaman satu anggota: saldo besar, ringkasan per bulan, transaksi
+/// terakhirnya. Gaya mengikuti acuan dashboard/keluarga.
+class MemberDetailScreen extends ConsumerWidget {
+  final String memberId;
+
+  const MemberDetailScreen({super.key, required this.memberId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final members = ref.watch(membersProvider).value ?? [];
+    final transactions = ref.watch(transactionsProvider).value ?? [];
+    final categories = ref.watch(categoriesProvider).value ?? [];
+    final user = ref.watch(currentUserDocProvider).value;
+    final member = members.where((m) => m.id == memberId).firstOrNull;
+
+    return Scaffold(
+      backgroundColor: DuitColors.background,
+      appBar: AppBar(
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
+        backgroundColor: DuitColors.background,
+        foregroundColor: DuitColors.ink,
+        elevation: 0,
+        title: const Text(
+          'Detail anggota',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      body: member == null
+          ? const FriendlyState(
+              icon: Icons.person_off_outlined,
+              title: 'Anggota tidak ditemukan',
+              message: 'Mungkin anggota ini sudah tidak aktif.',
+            )
+          : Builder(
+              builder: (context) {
+                final balance = memberBalance(member, transactions);
+                final mine =
+                    transactions
+                        .where(
+                          (t) =>
+                              t.forMemberId == member.id ||
+                              t.fromMemberId == member.id ||
+                              t.toMemberId == member.id,
+                        )
+                        .toList()
+                      ..sort((a, b) => b.date.compareTo(a.date));
+                final now = DateTime.now();
+                final months = [
+                  for (var i = 0; i < 6; i++) DateTime(now.year, now.month - i),
+                ];
+                final isParent = user?.role == UserRole.parent;
+
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
+                  children: [
+                    Row(
+                      children: [
+                        MemberAvatar(member: member, radius: 28),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                member.name,
+                                style: const TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  color: DuitColors.ink,
+                                ),
+                              ),
+                              Text(
+                                _roleLabel(
+                                  member.role,
+                                  member.id == user?.memberId,
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: DuitColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (isParent && user?.familyId != null) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(54),
+                          ),
+                          onPressed: () => showEditMemberDialog(
+                            context,
+                            ref,
+                            member: member,
+                            familyId: user!.familyId!,
+                          ),
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          label: const Text('Ubah nama & warna'),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: DuitColors.blue,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x261565C0),
+                            blurRadius: 20,
+                            offset: Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              right: -50,
+                              bottom: -68,
+                              child: Container(
+                                width: 128,
+                                height: 128,
+                                decoration: const BoxDecoration(
+                                  color: DuitColors.motif,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: -34,
+                              bottom: -26,
+                              child: Container(
+                                width: 76,
+                                height: 76,
+                                decoration: const BoxDecoration(
+                                  color: DuitColors.motifSoft,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                20,
+                                16,
+                                20,
+                                17,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Saldo ${member.name}',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      color: DuitColors.onBlueMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    formatRupiah(balance),
+                                    style: const TextStyle(
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.6,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  const Divider(color: Color(0x59FFFFFF)),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _Figure(
+                                          label: 'Saldo awal',
+                                          value: formatRupiah(
+                                            member.openingBalance,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isParent)
+                                        TextButton(
+                                          onPressed: () => _editOpeningBalance(
+                                            context,
+                                            ref,
+                                            member.id,
+                                            member.openingBalance,
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: Colors.white,
+                                            minimumSize: const Size(0, 48),
+                                          ),
+                                          child: const Text('Ubah saldo awal'),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Ringkasan per bulan',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: DuitColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    DuitCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < months.length; i++) ...[
+                            if (i > 0)
+                              const Divider(
+                                height: 1,
+                                color: DuitColors.divider,
+                              ),
+                            _MonthRow(
+                              label: formatBulanTahun(months[i]),
+                              income: _monthTotal(
+                                mine,
+                                member.id,
+                                months[i],
+                                income: true,
+                              ),
+                              expense: _monthTotal(
+                                mine,
+                                member.id,
+                                months[i],
+                                income: false,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Transaksi terakhir',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: DuitColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (mine.isEmpty)
+                      DuitCard(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Belum ada transaksi untuk anggota ini.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: DuitColors.muted,
+                              ),
+                            ),
+                            if (user != null && canRecordFor(user, member)) ...[
+                              const SizedBox(height: 16),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(220, 54),
+                                ),
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => AddTransactionScreen(
+                                      initialMemberId: member.id,
+                                    ),
+                                  ),
+                                ),
+                                child: Text('Catat untuk ${member.name}'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      )
+                    else
+                      DuitCard(
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < mine.take(10).length; i++) ...[
+                              if (i > 0)
+                                const Divider(
+                                  height: 1,
+                                  indent: 70,
+                                  color: DuitColors.divider,
+                                ),
+                              TransactionRow(
+                                transaction: mine[i],
+                                categoryName: mine[i].isTransfer
+                                    ? 'Transfer'
+                                    : categories
+                                              .where(
+                                                (c) =>
+                                                    c.id == mine[i].categoryId,
+                                              )
+                                              .firstOrNull
+                                              ?.name ??
+                                          mine[i].title,
+                                owner: members
+                                    .where(
+                                      (m) =>
+                                          m.id ==
+                                          (mine[i].fromMemberId ??
+                                              mine[i].forMemberId),
+                                    )
+                                    .firstOrNull,
+                                counterparty: members
+                                    .where((m) => m.id == mine[i].toMemberId)
+                                    .firstOrNull,
+                                recorder: user == null
+                                    ? 'Keluarga'
+                                    : recorderName(mine[i], members, user),
+                                dateLabel: dayGroupLabel(mine[i].date, now),
+                                categoryIcon: true,
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => TransactionDetailScreen(
+                                      transactionId: mine[i].id,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+
+  String _roleLabel(MemberRole role, bool isSelf) {
+    if (isSelf) return 'Kamu';
+    return switch (role) {
+      MemberRole.parent => 'Orang tua',
+      MemberRole.sibling => 'Kakak',
+      MemberRole.child => 'Tanpa akun • dicatat keluarga',
+    };
+  }
+
+  int _monthTotal(
+    List<TransactionModel> transactions,
+    String memberId,
+    DateTime month, {
+    required bool income,
+  }) {
+    var total = 0;
+    for (final t in transactions) {
+      if (t.date.year != month.year || t.date.month != month.month) continue;
+      if (income && t.isIncome && t.forMemberId == memberId) {
+        total += t.amount;
+      }
+      if (!income && t.isExpense && t.forMemberId == memberId) {
+        total += t.amount;
+      }
+    }
+    return total;
+  }
+
+  Future<void> _editOpeningBalance(
+    BuildContext context,
+    WidgetRef ref,
+    String memberId,
+    int current,
+  ) async {
+    final controller = TextEditingController(
+      text: current == 0 ? '' : current.toString(),
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Saldo awal'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Titik mulai saldo anggota ini. Tidak dihitung pemasukan '
+              'bulan ini.',
+              style: TextStyle(fontSize: 14, color: DuitColors.muted),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Saldo awal (Rp)',
+                hintText: '0',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true || !context.mounted) return;
+    final user = ref.read(currentUserDocProvider).value;
+    if (user?.familyId == null) return;
+    try {
+      final synced = await ref
+          .read(memberServiceProvider)
+          .updateMember(
+            familyId: user!.familyId!,
+            memberId: memberId,
+            data: {'openingBalance': int.tryParse(controller.text) ?? 0},
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              savedSyncMessage(
+                synced: synced,
+                syncedText: 'Saldo awal tersimpan.',
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+}
+
+class _Figure extends StatelessWidget {
+  final String label;
+  final String value;
+  const _Figure({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: DuitColors.onBlueMuted),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MonthRow extends StatelessWidget {
+  final String label;
+  final int income;
+  final int expense;
+  const _MonthRow({
+    required this.label,
+    required this.income,
+    required this.expense,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: DuitColors.ink,
+              ),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                signedRupiah(income, isIncome: true),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: DuitColors.income,
+                ),
+              ),
+              Text(
+                signedRupiah(expense, isIncome: false),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: DuitColors.expense,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

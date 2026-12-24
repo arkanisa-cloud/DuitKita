@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../core/constants.dart';
+import '../core/default_categories.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
 import '../models/category_model.dart';
@@ -26,14 +28,16 @@ class CategoryService {
       final ref = _categoriesCol(familyId).doc();
       await ref.set({
         'name': name,
-        'type': type.name, // Enum Name
+        'type': type.name,
         'icon': icon,
-        'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
+        'color': '#607D8B',
+        'isSystem': false,
+        'isArchived': false,
+        'createdAt': FieldValue.serverTimestamp(),
       });
       return ref.id;
     } on FirebaseException catch (e) {
-      throw CategoryException(
-          'Gagal menambah kategori: ${e.message}');
+      throw CategoryException('Gagal menambah kategori: ${e.message}');
     }
   }
 
@@ -52,21 +56,68 @@ class CategoryService {
     try {
       await _categoriesCol(familyId).doc(categoryId).update(data);
     } on FirebaseException catch (e) {
-      throw CategoryException(
-          'Gagal update kategori: ${e.message}');
+      throw CategoryException('Gagal update kategori: ${e.message}');
     }
   }
 
-  // ─── Delete ──────────────────────────────────────
-  Future<void> deleteCategory({
+  // ─── Kategori bawaan sistem ─────────────────────
+  /// Buat kategori bawaan yang belum ada. Id tetap, jadi aman dipanggil
+  /// ulang dan tidak menimpa kategori yang sudah diubah keluarga.
+  /// Dipanggil setelah keluarga + user doc tersimpan, karena rules
+  /// kategori mensyaratkan user sudah menjadi anggota keluarga.
+  Future<void> seedSystemCategories(String familyId) async {
+    try {
+      final col = _categoriesCol(familyId);
+      final existing = await Future.wait(
+        defaultCategories.map((c) => col.doc(c.id).get()),
+      );
+      final batch = _firestore.batch();
+      var missing = 0;
+      for (var i = 0; i < defaultCategories.length; i++) {
+        if (existing[i].exists) continue;
+        final c = defaultCategories[i];
+        missing++;
+        batch.set(col.doc(c.id), {
+          'name': c.name,
+          'type': c.type.name,
+          'icon': c.icon,
+          'color': c.color,
+          'isSystem': true,
+          'isArchived': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      if (missing > 0) await batch.commit();
+    } on FirebaseException catch (e) {
+      throw CategoryException('Gagal membuat kategori bawaan: ${e.message}');
+    }
+  }
+
+  // ─── Hapus / arsip ───────────────────────────────
+  /// Kategori yang sudah dipakai transaksi diarsipkan, bukan dihapus,
+  /// agar laporan lama tetap punya nama kategori. Mengembalikan true
+  /// bila diarsipkan, false bila benar-benar dihapus.
+  Future<bool> deleteOrArchiveCategory({
     required String familyId,
     required String categoryId,
   }) async {
     try {
-      await _categoriesCol(familyId).doc(categoryId).delete();
+      final used = await _firestore
+          .collection(FirestorePaths.families)
+          .doc(familyId)
+          .collection(FirestorePaths.transactions)
+          .where('categoryId', isEqualTo: categoryId)
+          .limit(1)
+          .get();
+      final ref = _categoriesCol(familyId).doc(categoryId);
+      if (used.docs.isNotEmpty) {
+        await ref.update({'isArchived': true});
+        return true;
+      }
+      await ref.delete();
+      return false;
     } on FirebaseException catch (e) {
-      throw CategoryException(
-          'Gagal menghapus kategori: ${e.message}');
+      throw CategoryException('Gagal menghapus kategori: ${e.message}');
     }
   }
 
@@ -75,19 +126,27 @@ class CategoryService {
     return _categoriesCol(familyId)
         .orderBy('name')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => CategoryModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => CategoryModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 
   Stream<List<CategoryModel>> watchCategoriesByType(
-      String familyId, TransactionType type) {
+    String familyId,
+    TransactionType type,
+  ) {
+    // Urut di client, hindari composite index (lihat member_service).
     return _categoriesCol(familyId)
         .where('type', isEqualTo: type.name)
-        .orderBy('name')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => CategoryModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) =>
+              snapshot.docs
+                  .map((doc) => CategoryModel.fromFirestore(doc))
+                  .toList()
+                ..sort((a, b) => a.name.compareTo(b.name)),
+        );
   }
 }

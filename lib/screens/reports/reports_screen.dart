@@ -1,42 +1,27 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fl_chart/fl_chart.dart';
-import 'package:intl/intl.dart';
 
+import '../../core/category_icons.dart';
+import '../../core/duit_icons.dart';
+import '../../core/duit_theme.dart';
+import '../../core/money.dart';
+import '../../core/transaction_logic.dart';
+import '../../models/category_model.dart';
+import '../../models/member_model.dart';
 import '../../providers/analytics_provider.dart';
+import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
+import '../transactions/add_transaction_screen.dart';
+import '../transactions/transaction_detail_screen.dart';
 
-/// Halaman Report / Analytics
-class ReportsScreen extends ConsumerStatefulWidget {
+/// Laporan acuan 04: ringkasan masuk/keluar/selisih, bar horizontal
+/// terurut berlabel langsung (nama, nominal, persen) untuk kategori
+/// dan anggota, pengeluaran terbesar, dan perbandingan periode.
+/// Tanpa pie. Transfer tidak masuk hitungan.
+class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
 
-  @override
-  ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
-}
-
-class _ReportsScreenState extends ConsumerState<ReportsScreen> {
-  // Rupiah Formatter Setup
-  final _currencyFormatter = NumberFormat.currency(
-    locale: 'id_ID',
-    symbol: 'Rp ',
-    decimalDigits: 0,
-  );
-
-  /// Helper Color Caching untuk deterministik warna section pie chart berdasarkan index list kategori
-  final List<Color> _chartColors = [
-    Colors.blue,
-    Colors.orange,
-    Colors.purple,
-    Colors.pink,
-    Colors.teal,
-    Colors.amber,
-    Colors.indigo,
-    Colors.lime,
-    Colors.brown,
-  ];
-
-  /// Menangani aksi pick custom date dari material framework ke Riverpod Provider state
-  Future<void> _pickCustomRange(BuildContext context) async {
+  Future<void> _pickCustomRange(BuildContext context, WidgetRef ref) async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
       context: context,
@@ -46,406 +31,830 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         start: DateTime(now.year, now.month, 1),
         end: DateTime(now.year, now.month + 1, 0),
       ),
+      helpText: 'Pilih rentang tanggal laporan',
+      saveText: 'Pakai',
     );
-
     if (picked != null) {
-      ref.read(reportTimeRangeProvider.notifier).state = TimeRangeOption.custom;
       ref.read(reportCustomRangeProvider.notifier).state = picked;
-    } else {
-       // rollback back if they cancel picking
-       if (ref.read(reportCustomRangeProvider) == null) {
-          ref.read(reportTimeRangeProvider.notifier).state = TimeRangeOption.thisMonth;
-       }
+      ref.read(reportTimeRangeProvider.notifier).state = TimeRangeOption.custom;
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    // Membaca state async data analytics siap pakai
+  Widget build(BuildContext context, WidgetRef ref) {
     final analyticsAsync = ref.watch(analyticsProvider);
     final timeOption = ref.watch(reportTimeRangeProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Laporan & Analitik'),
-        elevation: 0,
+    final customRange = ref.watch(reportCustomRangeProvider);
+    final members = ref.watch(membersProvider).value ?? [];
+    final categories = ref.watch(categoriesProvider).value ?? [];
+    final now = DateTime.now();
+    final (start, end) = reportRange(timeOption, customRange, now);
+    final periodLabel = switch (timeOption) {
+      TimeRangeOption.thisMonth => formatBulanTahun(now),
+      TimeRangeOption.lastMonth => formatBulanTahun(
+        DateTime(now.year, now.month - 1),
       ),
-      body: Column(
+      TimeRangeOption.custom =>
+        '${formatTanggalSingkat(start)} - ${formatTanggalSingkat(end)}',
+    };
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
         children: [
-          // 1. Selector Date Range Segment
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Row(
-              children: [
-                const Icon(Icons.date_range, color: Colors.blueAccent),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<TimeRangeOption>(
-                      isExpanded: true,
-                      value: timeOption,
-                      items: const [
-                        DropdownMenuItem(
-                          value: TimeRangeOption.thisMonth,
-                          child: Text('Bulan Ini', style: TextStyle(fontWeight: FontWeight.bold)),
-                        ),
-                        DropdownMenuItem(
-                          value: TimeRangeOption.lastMonth,
-                          child: Text('Bulan Lalu', style: TextStyle(fontWeight: FontWeight.bold)),
-                        ),
-                        DropdownMenuItem(
-                          value: TimeRangeOption.custom,
-                          child: Text('Periode Custom', style: TextStyle(fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        if (val == TimeRangeOption.custom) {
-                           _pickCustomRange(context);
-                        } else if (val != null) {
-                           ref.read(reportTimeRangeProvider.notifier).state = val;
-                           // Reset custom memory since user shifted
-                           ref.read(reportCustomRangeProvider.notifier).state = null;
-                        }
-                      },
+          PageHeader(
+            title: 'Laporan',
+            trailing: TextButton(
+              onPressed: () => _pickCustomRange(context, ref),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text(periodLabel)),
+                  const DuitIcon(
+                    DuitIconKind.chevronRight,
+                    size: 18,
+                    color: DuitColors.blue,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _PeriodChip(
+                  label: 'Bulan ini',
+                  selected: timeOption == TimeRangeOption.thisMonth,
+                  onTap: () {
+                    ref.read(reportTimeRangeProvider.notifier).state =
+                        TimeRangeOption.thisMonth;
+                    ref.read(reportCustomRangeProvider.notifier).state = null;
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _PeriodChip(
+                  label: 'Bulan lalu',
+                  selected: timeOption == TimeRangeOption.lastMonth,
+                  onTap: () {
+                    ref.read(reportTimeRangeProvider.notifier).state =
+                        TimeRangeOption.lastMonth;
+                    ref.read(reportCustomRangeProvider.notifier).state = null;
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _PeriodChip(
+                  label: 'Pilih tanggal',
+                  selected: timeOption == TimeRangeOption.custom,
+                  onTap: () => _pickCustomRange(context, ref),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          analyticsAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (e, _) => FriendlyState(
+              icon: Icons.cloud_off,
+              title: 'Laporan belum termuat',
+              message: 'Periksa koneksi lalu coba lagi.',
+              actionLabel: 'Coba lagi',
+              onAction: () => ref.invalidate(transactionsProvider),
+            ),
+            data: (data) {
+              if (data.totalIncome == 0 && data.totalExpense == 0) {
+                return FriendlyState(
+                  icon: Icons.bar_chart,
+                  title: 'Belum ada data',
+                  message:
+                      'Tidak ada pemasukan atau pengeluaran pada '
+                      'periode ini. Coba periode lain, atau catat '
+                      'transaksi pertama keluarga.',
+                  actionLabel: 'Catat transaksi',
+                  onAction: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AddTransactionScreen(),
                     ),
                   ),
+                );
+              }
+              return _ReportBody(
+                data: data,
+                members: members,
+                categories: categories,
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportBody extends StatelessWidget {
+  final AnalyticsData data;
+  final List<MemberModel> members;
+  final List<CategoryModel> categories;
+
+  const _ReportBody({
+    required this.data,
+    required this.members,
+    required this.categories,
+  });
+
+  MemberModel? _member(String id) =>
+      members.where((m) => m.id == id).firstOrNull;
+
+  CategoryModel? _category(String id) =>
+      categories.where((c) => c.id == id).firstOrNull;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SummaryCard(data: data),
+        const SizedBox(height: 20),
+        const _SectionTitle('Ringkasan periode'),
+        const SizedBox(height: 10),
+        DuitCard(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          child: Column(
+            children: [
+              _InfoRow(
+                label: 'Sisa periode ini',
+                value: signedRupiah(data.balance, isIncome: data.balance >= 0),
+              ),
+              _InfoRow(
+                label: 'Rata-rata pengeluaran per hari',
+                value: formatRupiah(data.avgDailySpending.round()),
+              ),
+              _InfoRow(
+                label: 'Persentase tabungan',
+                value: data.totalIncome == 0
+                    ? 'Belum bisa dihitung'
+                    : '${data.savingsPercentage.round()}% dari pemasukan',
+              ),
+              _InfoRow(
+                label: 'Pemasukan dibanding periode sebelumnya',
+                value: _comparison(
+                  data.totalIncome,
+                  data.previousIncome,
+                  data.incomeChangePercent,
                 ),
+              ),
+              _InfoRow(
+                label: 'Pengeluaran dibanding periode sebelumnya',
+                value: _comparison(
+                  data.totalExpense,
+                  data.previousExpense,
+                  data.expenseChangePercent,
+                ),
+                last: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('Pengeluaran per kategori'),
+        const SizedBox(height: 10),
+        _CategoryBars(
+          totals: data.expenseCategories,
+          total: data.totalExpense,
+          emptyText: 'Belum ada pengeluaran pada periode ini.',
+          categoryOf: _category,
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('Pemasukan per kategori'),
+        const SizedBox(height: 10),
+        _CategoryBars(
+          totals: data.incomeCategories,
+          total: data.totalIncome,
+          emptyText: 'Belum ada pemasukan pada periode ini.',
+          categoryOf: _category,
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle(
+          'Per anggota',
+          subtitle: 'Terurut dari pengeluaran terbesar',
+        ),
+        const SizedBox(height: 10),
+        _MemberBars(data: data, memberOf: _member),
+        const SizedBox(height: 20),
+        const _SectionTitle('Pengeluaran terbesar'),
+        const SizedBox(height: 10),
+        if (data.largestExpenses.isEmpty)
+          const DuitCard(
+            padding: EdgeInsets.all(20),
+            child: Text(
+              'Belum ada pengeluaran pada periode ini.',
+              style: TextStyle(fontSize: 15, color: DuitColors.muted),
+            ),
+          )
+        else
+          DuitCard(
+            padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+            child: Column(
+              children: [
+                for (var i = 0; i < data.largestExpenses.length; i++)
+                  _LargestRow(
+                    rank: i + 1,
+                    title:
+                        _category(data.largestExpenses[i].categoryId)?.name ??
+                        'Kategori lama',
+                    subtitle: [
+                      _member(data.largestExpenses[i].forMemberId)?.name ??
+                          'Keluarga',
+                      formatTanggalSingkat(data.largestExpenses[i].date),
+                      if (data.largestExpenses[i].note.isNotEmpty)
+                        data.largestExpenses[i].note,
+                    ].join(' • '),
+                    amount: data.largestExpenses[i].amount,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => TransactionDetailScreen(
+                          transactionId: data.largestExpenses[i].id,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          
-          const Divider(height: 1),
+      ],
+    );
+  }
 
-          // 2. Main Analytics Canvas
-          Expanded(
-            child: analyticsAsync.when(
-              data: (data) {
-                // Konsep Empty State UI Visual jika transaksi kosong di rentang waktu terpilih
-                if (data.totalIncome == 0 && data.totalExpense == 0) {
-                   return Center(
-                     child: Column(
-                       mainAxisAlignment: MainAxisAlignment.center,
-                       children: [
-                         Icon(Icons.bar_chart, size: 80, color: Colors.grey[300]),
-                         const SizedBox(height: 16),
-                         Text('Tidak ada data pada periode ini.', style: TextStyle(color: Colors.grey[600], fontSize: 16)),
-                       ],
-                     ),
-                   );
-                }
+  String _comparison(int current, int previous, double? percent) {
+    if (percent == null) {
+      return current == 0
+          ? 'Belum ada pada dua periode ini'
+          : 'Baru ada pada periode ini';
+    }
+    final rounded = percent.round();
+    final word = rounded > 0
+        ? 'Naik $rounded%'
+        : rounded < 0
+        ? 'Turun ${-rounded}%'
+        : 'Sama seperti';
+    return '$word dari ${formatRupiah(previous)}';
+  }
+}
 
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.only(bottom: 32),
-                  child: Column(
-                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                     children: [
-                        // A: Monthly Summary Cards (Metric KPI)
-                        _buildSummaryMetrics(data),
+class _SummaryCard extends StatelessWidget {
+  final AnalyticsData data;
+  const _SummaryCard({required this.data});
 
-                        // B: Bar Chart Incomes v Expenses
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 24.0, vertical: 16),
-                          child: Text('Pemasukan vs Pengeluaran', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: DuitColors.blue,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x261565C0),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -52,
+              bottom: -66,
+              child: Container(
+                width: 110,
+                height: 110,
+                decoration: const BoxDecoration(
+                  color: DuitColors.motif,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 15),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SummaryFigure(
+                          label: 'Masuk',
+                          value: signedRupiah(data.totalIncome, isIncome: true),
                         ),
-                        _buildIncomeVsExpenseBar(data.totalIncome, data.totalExpense),
-
-                        const SizedBox(height: 32),
-                        const Divider(height: 32, thickness: 1.5),
-
-                        // C: Category Segment Breakdown (Pie Chart + Legend)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
-                          child: Text('Distribusi Pengeluaran Kategori', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      ),
+                      Expanded(
+                        child: _SummaryFigure(
+                          label: 'Keluar',
+                          value: signedRupiah(
+                            data.totalExpense,
+                            isIncome: false,
+                          ),
                         ),
-                        _buildCategoryPieChartSection(data.categoryBreakdown, data.totalExpense),
-
-                     ],
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 10),
+                  const Divider(color: Color(0x59FFFFFF)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Selisih periode ini',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: DuitColors.onBlueMuted,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        signedRupiah(data.balance, isIncome: data.balance >= 0),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CategoryBars extends StatelessWidget {
+  final List<CategoryTotal> totals;
+  final int total;
+  final String emptyText;
+  final CategoryModel? Function(String id) categoryOf;
+
+  const _CategoryBars({
+    required this.totals,
+    required this.total,
+    required this.emptyText,
+    required this.categoryOf,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (totals.isEmpty) {
+      return DuitCard(
+        padding: const EdgeInsets.all(20),
+        child: Text(
+          emptyText,
+          style: const TextStyle(fontSize: 15, color: DuitColors.muted),
+        ),
+      );
+    }
+    final maxAmount = totals.first.amount;
+    return DuitCard(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: Column(
+        children: [
+          for (var i = 0; i < totals.length; i++)
+            _BarRow(
+              label: categoryOf(totals[i].categoryId)?.name ?? 'Kategori lama',
+              value: formatRupiah(totals[i].amount),
+              percent: total == 0 ? 0 : totals[i].amount / total * 100,
+              // Panjang bar terhadap kategori terbesar, seperti acuan 04;
+              // persen di label adalah bagian dari total.
+              fraction: maxAmount == 0 ? 0 : totals[i].amount / maxAmount,
+              color: _categoryColor(categoryOf(totals[i].categoryId), i),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Color _categoryColor(CategoryModel? category, int index) {
+    if (category != null && category.color.isNotEmpty) {
+      return parseHexColor(category.color);
+    }
+    return _barColors[index % _barColors.length];
+  }
+}
+
+class _MemberBars extends StatelessWidget {
+  final AnalyticsData data;
+  final MemberModel? Function(String id) memberOf;
+
+  const _MemberBars({required this.data, required this.memberOf});
+
+  @override
+  Widget build(BuildContext context) {
+    if (data.memberTotals.isEmpty) {
+      return const DuitCard(
+        padding: EdgeInsets.all(20),
+        child: Text(
+          'Belum ada anggota pada laporan ini.',
+          style: TextStyle(fontSize: 15, color: DuitColors.muted),
+        ),
+      );
+    }
+    var maxAmount = 0;
+    for (final m in data.memberTotals) {
+      if (m.income > maxAmount) maxAmount = m.income;
+      if (m.expense > maxAmount) maxAmount = m.expense;
+    }
+    double fraction(int amount) => maxAmount == 0 ? 0 : amount / maxAmount;
+    double share(int amount, int total) =>
+        total == 0 ? 0 : amount / total * 100;
+
+    return DuitCard(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Column(
+        children: [
+          for (var i = 0; i < data.memberTotals.length; i++) ...[
+            if (i > 0) const Divider(height: 24),
+            Builder(
+              builder: (context) {
+                final total = data.memberTotals[i];
+                final member = memberOf(total.memberId);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        if (member != null) ...[
+                          MemberAvatar(member: member, radius: 16),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: Text(
+                            member?.name ?? 'Keluarga',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: DuitColors.ink,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    _BarRow(
+                      label: 'Masuk',
+                      value: signedRupiah(total.income, isIncome: true),
+                      percent: share(total.income, data.totalIncome),
+                      fraction: fraction(total.income),
+                      color: DuitColors.income,
+                      compact: true,
+                    ),
+                    _BarRow(
+                      label: 'Keluar',
+                      value: signedRupiah(total.expense, isIncome: false),
+                      percent: share(total.expense, data.totalExpense),
+                      fraction: fraction(total.expense),
+                      color: DuitColors.expense,
+                      compact: true,
+                    ),
+                  ],
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, trace) => Center(child: Text('Gagal menghitung analitik: $e\n\n$trace')),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Satu bar horizontal berlabel langsung: nama, nominal, persen.
+class _BarRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final double percent;
+  final double fraction;
+  final Color color;
+  final bool compact;
+
+  const _BarRow({
+    required this.label,
+    required this.value,
+    required this.percent,
+    required this.fraction,
+    required this.color,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final percentText = '${percent.round()}%';
+    return Semantics(
+      label: '$label $value, $percentText',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: compact ? 5 : 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: compact ? 13 : 14,
+                        fontWeight: compact ? FontWeight.w400 : FontWeight.w700,
+                        color: compact ? DuitColors.muted : DuitColors.ink,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: DuitColors.ink,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 38,
+                    child: Text(
+                      percentText,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: DuitColors.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: fraction.clamp(0, 1),
+                  minHeight: 8,
+                  backgroundColor: DuitColors.divider,
+                  valueColor: AlwaysStoppedAnimation(color),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LargestRow extends StatelessWidget {
+  final int rank;
+  final String title;
+  final String subtitle;
+  final int amount;
+  final VoidCallback onTap;
+
+  const _LargestRow({
+    required this.rank,
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: DuitColors.selectedTint,
+                child: Text(
+                  '$rank',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: DuitColors.blue,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: DuitColors.ink,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: DuitColors.muted,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                signedRupiah(amount, isIncome: false),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: DuitColors.expense,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool last;
+
+  const _InfoRow({required this.label, required this.value, this.last = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      decoration: last
+          ? null
+          : const BoxDecoration(
+              border: Border(bottom: BorderSide(color: DuitColors.divider)),
+            ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14, color: DuitColors.muted),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: DuitColors.ink,
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  /// Membangun Deretan Kartu Metrik Ringkasan. (Grid atau Column terintegrasi)
-  Widget _buildSummaryMetrics(AnalyticsData data) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
-      child: Row(
-         children: [
-            Expanded(
-              child: _MetricCard(
-                title: 'Saldo Bersih',
-                value: _currencyFormatter.format(data.balance),
-                color: data.balance >= 0 ? Colors.green[800]! : Colors.red[800]!,
-                icon: Icons.account_balance_wallet,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                children: [
-                  _MetricCard(
-                    title: 'Rata-Rata Harian',
-                    value: _currencyFormatter.format(data.avgDailySpending),
-                    color: Colors.red[700]!,
-                    icon: Icons.money_off,
-                    isSmall: true,
-                  ),
-                  const SizedBox(height: 8),
-                  _MetricCard(
-                    title: 'Rasio Tabungan',
-                    value: '${data.savingsPercentage.toStringAsFixed(1)}%',
-                    color: data.savingsPercentage >= 20 ? Colors.green[600]! : Colors.blueGrey,
-                    icon: Icons.savings,
-                    isSmall: true,
-                  ),
-                ],
-              ),
-            ),
-         ],
-      ),
-    );
-  }
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  const _SectionTitle(this.title, {this.subtitle});
 
-  /// Membangun grafik batang ganda Pemasukan vs Pengeluaran.
-  Widget _buildIncomeVsExpenseBar(double income, double expense) {
-    // Membutuhkan limit max agar chart memiliki rongga yang proporsional di atas (buffer 20%)
-    final maxY = (income > expense ? income : expense) * 1.2;
-
-    return AspectRatio(
-      aspectRatio: 1.5,
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: BarChart(
-          BarChartData(
-            alignment: BarChartAlignment.spaceAround,
-            maxY: maxY == 0 ? 1000 : maxY,
-            barTouchData: BarTouchData(
-               touchTooltipData: BarTouchTooltipData(
-                getTooltipColor: (_) => Colors.blueGrey,
-                getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                   return BarTooltipItem(
-                     _currencyFormatter.format(rod.toY), // Transform hover UI with Rupiah Formatter
-                     const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)
-                   );
-                }
-               ),
-            ),
-            titlesData: FlTitlesData(
-              show: true,
-               bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (double value, TitleMeta meta) {
-                    const style = TextStyle(fontWeight: FontWeight.bold, fontSize: 14);
-                    Widget text;
-                    switch (value.toInt()) {
-                      case 0: text = const Text('Pemasukan', style: style); break;
-                      case 1: text = const Text('Pengeluaran', style: style); break;
-                      default: text = const Text(''); break;
-                    }
-                    return SideTitleWidget(space: 16, meta: meta, child: text);
-                  },
-                ),
-              ),
-              leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)), // Hide raw nominals (keeps it clean)
-              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            ),
-            borderData: FlBorderData(show: false),
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              horizontalInterval: maxY > 0 ? (maxY / 4) : 1000,
-              getDrawingHorizontalLine: (val) => FlLine(color: Colors.grey[300], strokeWidth: 1),
-            ),
-            barGroups: [
-               BarChartGroupData(
-                x: 0,
-                barRods: [
-                  BarChartRodData(
-                    toY: income, 
-                    color: Colors.green,
-                    width: 32,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                  ),
-                ]
-               ),
-               BarChartGroupData(
-                x: 1,
-                barRods: [
-                  BarChartRodData(
-                    toY: expense, 
-                    color: Colors.red,
-                    width: 32,
-                     borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                  ),
-                ]
-               ),
-            ]
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
+            color: DuitColors.ink,
           ),
-          duration: const Duration(milliseconds: 700),
-          curve: Curves.easeInOutBack,
         ),
-      ),
-    );
-  }
-
-  /// Membangun chart pie menggunakan persimpangan list categories yang sedang di observe oleh Provider asli (category Breakdown).
-  Widget _buildCategoryPieChartSection(Map<String, double> categoryBreakdown, double totalExpense) {
-     if (categoryBreakdown.isEmpty || totalExpense == 0) {
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24.0),
-            child: Text('Tidak ada pengeluaran untuk dianalsis.'),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: const TextStyle(fontSize: 13, color: DuitColors.muted),
           ),
-        );
-     }
-
-     return Consumer( // Wrap via localized Consumer to read `categoriesProvider` dynamically bridging category data inside pie widget
-       builder: (context, ref, child) {
-          final categoriesList = ref.watch(categoriesProvider).value ?? [];
-          
-          // Mapping breakdown id menjadi record objek kategori
-          List<PieChartSectionData> pieSections = [];
-          List<Widget> legendRows = [];
-          
-          int colorIndex = 0;
-          categoryBreakdown.forEach((catId, amount) {
-             // Temukan metadata nama dengan reaktif list
-             final categoryLabel = categoriesList.firstWhere(
-               (c) => c.id == catId, 
-               orElse: () => throw Error(),
-             );
-             // Fail safe name catch
-             String finalName = 'Terhapus';
-             try { finalName = categoryLabel.name; } catch (_) {}
-
-             final color = _chartColors[colorIndex % _chartColors.length];
-             colorIndex++;
-             
-             final percentage = (amount / totalExpense) * 100;
-
-             // Rakit chart Pie logic
-             pieSections.add(
-                PieChartSectionData(
-                  color: color,
-                  value: amount,
-                  title: '${percentage.toStringAsFixed(1)}%',
-                  radius: 70,
-                  titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                  titlePositionPercentageOffset: 0.6,
-                ),
-             );
-             
-             // Rakit visualisasi list Legend UI bawah
-             legendRows.add(
-               Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4.0),
-                  child: Row(
-                     children: [
-                       Container(width: 16, height: 16, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-                       const SizedBox(width: 8),
-                       Expanded(child: Text(finalName, style: const TextStyle(fontWeight: FontWeight.w600))),
-                       Text(_currencyFormatter.format(amount), style: TextStyle(color: Colors.grey[800])),
-                       const SizedBox(width: 8),
-                       Text('(${percentage.toStringAsFixed(1)}%)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                     ],
-                  ),
-               )
-             );
-          });
-
-          return Column(
-            children: [
-               // Komponen Canvas fl_chart
-               SizedBox(
-                 height: 250,
-                 child: PieChart(
-                    PieChartData(
-                       sections: pieSections,
-                       centerSpaceRadius: 50,
-                       sectionsSpace: 4,
-                       startDegreeOffset: 180,
-                    ),
-                    duration: const Duration(milliseconds: 700),
-                    curve: Curves.easeOutCirc,
-                 ),
-               ),
-               // Legenda
-               Padding(
-                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                 child: Column(children: legendRows),
-               )
-            ],
-          );
-       },
-     );
+        ],
+      ],
+    );
   }
 }
 
-/// Utility Class Container Metrik
-class _MetricCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final Color color;
-  final IconData icon;
-  final bool isSmall;
+const _barColors = [
+  Color(0xFF1565C0),
+  Color(0xFF6A4C93),
+  Color(0xFFC0392B),
+  Color(0xFF9C5E10),
+  Color(0xFF2E7D5B),
+  Color(0xFFB84A6B),
+  Color(0xFF1D6FB8),
+];
 
-  const _MetricCard({
-    required this.title,
-    required this.value,
-    required this.color,
-    required this.icon,
-    this.isSmall = false,
+class _PeriodChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _PeriodChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.all(isSmall ? 12.0 : 20.0),
-      decoration: BoxDecoration(
-         color: color.withOpacity(0.1),
-         borderRadius: BorderRadius.circular(16),
-         border: Border.all(color: color.withOpacity(0.3)),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? DuitColors.blue : Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: selected ? DuitColors.blue : DuitColors.line,
+            ),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              color: selected ? Colors.white : DuitColors.ink,
+            ),
+          ),
+        ),
       ),
-      child: Column(
-         crossAxisAlignment: CrossAxisAlignment.start,
-         mainAxisAlignment: MainAxisAlignment.center,
-         children: [
-           Row(
-             children: [
-               Icon(icon, color: color, size: isSmall ? 18 : 24),
-               const SizedBox(width: 8),
-               Expanded(
-                 child: Text(
-                   title, 
-                   style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: isSmall ? 12 : 14),
-                   maxLines: 1,
-                   overflow: TextOverflow.ellipsis,
-                 ),
-               ),
-             ],
-           ),
-           SizedBox(height: isSmall ? 8 : 16),
-           Text(
-             value, 
-             style: TextStyle(
-               color: color, 
-               fontWeight: FontWeight.bold, 
-               fontSize: isSmall ? 16 : 22,
-             ),
-             maxLines: 1,
-             overflow: TextOverflow.clip,
-           ),
-         ],
-      ),
+    );
+  }
+}
+
+class _SummaryFigure extends StatelessWidget {
+  final String label;
+  final String value;
+  const _SummaryFigure({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: DuitColors.onBlueMuted),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 17,
+            letterSpacing: -0.2,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+      ],
     );
   }
 }

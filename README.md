@@ -39,7 +39,7 @@ dan ringkasannya tidak terlihat per anggota.
   Adek; boleh melihat semua transaksi keluarga.
 - **Adek** (`child`, kelas 4 SD): profil tanpa akun, transaksinya dicatat
   anggota lain.
-- Nama ditampilkan dengan panggilan: Papa, Mama, Arkan, Adek.
+- Nama ditampilkan dengan panggilan: Papa, Mama, Kakak, Adek.
 
 ### Kebutuhan utama versi 1
 1. Login/register, buat keluarga, gabung dengan kode undangan.

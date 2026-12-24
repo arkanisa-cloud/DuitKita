@@ -22,7 +22,7 @@ dipakai keluarga. Pencatatan lewat WhatsApp adalah fase 2.
 | Kelola kategori | Ya | Ya | — |
 
 Tidak ada konsep transaksi pribadi. Nama anggota ditampilkan dengan
-panggilan: Papa, Mama, Arkan, Adek.
+panggilan: Papa, Mama, Kakak, Adek.
 
 ## 3. Akun dan Keluarga
 

@@ -1,0 +1,13 @@
+{
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.0",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
+  },
+  "name": "duitkita-rules-tests",
+  "private": true,
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-duitkita --config ../firebase.json \"node --test\""
+  },
+  "type": "module"
+}

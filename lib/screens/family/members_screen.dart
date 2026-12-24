@@ -1,12 +1,24 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/csv_export.dart';
+import '../../core/download_file.dart';
+import '../../core/duit_icons.dart';
+import '../../core/duit_theme.dart';
+import '../../core/money.dart';
 import '../../core/enums.dart';
+import '../../models/member_model.dart';
 import '../../core/exceptions.dart';
 import '../../providers/auth_provider.dart';
+import '../../core/transaction_logic.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/transaction_provider.dart';
+import '../settings/category_settings_screen.dart';
+import '../settings/profile_screen.dart';
 import '../../services/invite_service.dart';
+import 'edit_member_dialog.dart';
+import 'member_detail_screen.dart';
 
 /// Provider lokal untuk memanggil InviteService
 final inviteServiceProvider = Provider<InviteService>((ref) {
@@ -19,19 +31,27 @@ class MembersScreen extends ConsumerWidget {
   const MembersScreen({super.key});
 
   /// Fungsi asinkron bagi Parent untuk membuat token validasi (Invite Code)
-  Future<void> _generateInvite(BuildContext context, WidgetRef ref, String familyId, String uid) async {
+  Future<void> _generateInvite(
+    BuildContext context,
+    WidgetRef ref,
+    String familyId,
+    String uid,
+  ) async {
     try {
       // Kita asumsikan default mengundang Sibling untuk simplicity app saat ini
       // Di versi lebih mature bisa diberikan pop-up pemilihan Role.
       final inviteService = ref.read(inviteServiceProvider);
-      
+
       final invite = await inviteService.createInvite(
         familyId: familyId,
-        role: MemberRole.sibling, 
+        role: MemberRole.sibling,
         createdBy: uid,
       );
 
-      final fullInviteCode = inviteService.formatInviteString(familyId, invite.code);
+      final fullInviteCode = inviteService.formatInviteString(
+        familyId,
+        invite.code,
+      );
 
       // Pastikan widget masih ada sebelum me-render Dialog
       if (!context.mounted) return;
@@ -39,11 +59,13 @@ class MembersScreen extends ConsumerWidget {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Kode Undangan Berhasil Dibuat'),
+          title: const Text('Kode undangan'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Berikan kode berikut kepada anggota keluarga baru Anda:'),
+              const Text(
+                'Berikan kode ini kepada anggota keluarga yang akan gabung:',
+              ),
               const SizedBox(height: 16),
               SelectableText(
                 fullInviteCode,
@@ -56,8 +78,8 @@ class MembersScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Berlaku hingga 7 hari.',
-                style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                'Berlaku 3 hari dan hanya sekali pakai.',
+                style: TextStyle(color: DuitColors.muted, fontSize: 14),
               ),
             ],
           ),
@@ -68,10 +90,10 @@ class MembersScreen extends ConsumerWidget {
                 Clipboard.setData(ClipboardData(text: fullInviteCode));
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Kode undangan disalin ke clipboard!')),
+                  const SnackBar(content: Text('Kode undangan tersalin.')),
                 );
               },
-              child: const Text('Copy & Tutup'),
+              child: const Text('Salin & tutup'),
             ),
           ],
         ),
@@ -79,91 +101,614 @@ class MembersScreen extends ConsumerWidget {
     } on AppException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: DuitColors.expense,
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal membuat invite: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              'Kode undangan belum bisa dibuat. Coba lagi sebentar.',
+            ),
+            backgroundColor: DuitColors.expense,
+          ),
         );
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Membaca state async list anggota keluarga
-    final membersAsync = ref.watch(membersProvider);
-    // Membaca user saat ini untuk identifikasi Role (Parent?)
-    final userDoc = ref.watch(currentUserDocProvider).value;
-
-    final isParent = userDoc?.role == UserRole.parent;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Anggota Keluarga'),
-        actions: [
-          // Render tombol invite cuma jika user tersebut adalah Parent
-          if (isParent && userDoc != null)
-            IconButton(
-              icon: const Icon(Icons.person_add),
-              tooltip: 'Undang Anggota',
-              onPressed: () => _generateInvite(context, ref, userDoc.familyId!, userDoc.uid),
-            )
-        ],
-      ),
-      body: membersAsync.when(
-        data: (members) {
-          if (members.isEmpty) {
-            return const Center(
-              child: Text('Belum ada anggota keluarga.'),
-            );
-          }
-
-          return ListView.builder(
-            itemCount: members.length,
-            padding: const EdgeInsets.all(16.0),
-            itemBuilder: (context, index) {
-              final member = members[index];
-              Color memberColor = Colors.green; // Default safe color
-              
-              // Coba translate hex color dari string database
-              try {
-                if (member.color.isNotEmpty) {
-                   String hex = member.color.replaceAll('#', '');
-                   if (hex.length == 6) hex = 'FF$hex'; // Menambahkan opacity FF
-                   memberColor = Color(int.parse(hex, radix: 16));
-                }
-              } catch (_) {
-                // Biarkan warna tetap aman jika failed parse
-              }
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: memberColor.withOpacity(0.2),
-                    child: Text(
-                      member.name.isNotEmpty ? member.name[0].toUpperCase() : '?',
-                      style: TextStyle(color: memberColor, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  title: Text(member.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(
-                    member.role.name.toUpperCase(),
-                    style: TextStyle(
-                      color: member.isParent ? Colors.purple[700] : Colors.grey[700],
-                      fontWeight: member.isParent ? FontWeight.w600 : FontWeight.normal,
-                    ),
+  Future<void> _addMember(
+    BuildContext context,
+    WidgetRef ref,
+    String familyId,
+  ) async {
+    final nameController = TextEditingController();
+    final balanceController = TextEditingController();
+    var role = MemberRole.child;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => AlertDialog(
+          title: const Text('Tambah anggota'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Untuk profil tanpa akun, misalnya Adek. Anggota yang '
+                  'punya akun gabung lewat kode undangan.',
+                  style: TextStyle(fontSize: 14, color: DuitColors.muted),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama panggilan',
+                    hintText: 'Adek',
+                    border: OutlineInputBorder(),
                   ),
                 ),
-              );
+                const SizedBox(height: 16),
+                const Text(
+                  'Peran',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final option in MemberRole.values)
+                      ChoiceChip(
+                        label: Text(switch (option) {
+                          MemberRole.parent => 'Orang tua',
+                          MemberRole.sibling => 'Kakak',
+                          MemberRole.child => 'Adek (tanpa akun)',
+                        }),
+                        selected: role == option,
+                        onSelected: (_) => setSheetState(() => role = option),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: balanceController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'Saldo awal (Rp, boleh kosong)',
+                    hintText: '0',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Tambah'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || !context.mounted) return;
+    final name = nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Isi nama panggilannya dulu ya.')),
+      );
+      return;
+    }
+    try {
+      await ref
+          .read(memberServiceProvider)
+          .addMember(
+            familyId: familyId,
+            name: name,
+            role: role,
+            color: switch (name.toLowerCase()) {
+              'papa' => '#1D6FB8',
+              'mama' => '#B84A6B',
+              'kakak' => '#2E7D5B',
+              'adek' => '#9C5E10',
+              _ => switch (role) {
+                MemberRole.parent => '#1D6FB8',
+                MemberRole.sibling => '#2E7D5B',
+                MemberRole.child => '#9C5E10',
+              },
             },
+            openingBalance: int.tryParse(balanceController.text) ?? 0,
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$name ditambahkan.')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, fallback: 'Gagal menambah. Coba lagi.'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari akun?'),
+        content: const Text(
+          'Kamu perlu masuk lagi dengan email dan kata sandi untuk '
+          'melihat keuangan keluarga.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DuitColors.expense,
+              minimumSize: const Size(120, 52),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await ref.read(authServiceProvider).logout();
+    }
+  }
+
+  /// Ekspor CSV per periode. Di web berkas langsung terunduh; di HP
+  /// isinya disalin agar bisa ditempel/dibagikan (tanpa dependency berat).
+  Future<void> _exportCsv(
+    BuildContext context,
+    WidgetRef ref,
+    List<MemberModel> members,
+  ) async {
+    final now = DateTime.now();
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Ekspor transaksi (CSV)'),
+        children: [
+          for (final (value, label) in [
+            ('bulan-ini', 'Bulan ini'),
+            ('bulan-lalu', 'Bulan lalu'),
+            ('semua', 'Semua transaksi'),
+            ('pilih', 'Pilih tanggal sendiri'),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, value),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(label, style: const TextStyle(fontSize: 17)),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+
+    DateTime? from;
+    DateTime? to;
+    var suffix = 'semua';
+    switch (choice) {
+      case 'bulan-ini':
+        from = DateTime(now.year, now.month);
+        to = now;
+        suffix = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      case 'bulan-lalu':
+        final last = DateTime(now.year, now.month - 1);
+        from = last;
+        to = DateTime(now.year, now.month, 0);
+        suffix = '${last.year}-${last.month.toString().padLeft(2, '0')}';
+      case 'pilih':
+        final range = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2020),
+          lastDate: now,
+          helpText: 'Pilih rentang tanggal',
+        );
+        if (range == null || !context.mounted) return;
+        from = range.start;
+        to = range.end;
+        suffix = 'pilihan';
+    }
+
+    final transactions = ref.read(transactionsProvider).value ?? [];
+    final categories = ref.read(categoriesProvider).value ?? [];
+    final selected = transactionsInRange(transactions, from: from, to: to);
+    final csv = buildTransactionsCsv(
+      selected,
+      memberNames: {for (final m in members) m.id: m.name},
+      categoryNames: {for (final c in categories) c.id: c.name},
+    );
+    final fileName = 'duitkita-transaksi-$suffix.csv';
+    final downloaded = await downloadTextFile(fileName, csv);
+    if (!context.mounted) return;
+    if (!downloaded) {
+      await Clipboard.setData(ClipboardData(text: csv));
+      if (!context.mounted) return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          downloaded
+              ? '${selected.length} transaksi terunduh sebagai $fileName.'
+              : '${selected.length} transaksi tersalin. Tempel di '
+                    'Excel/Sheets atau bagikan sebagai teks.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final membersAsync = ref.watch(membersProvider);
+    final transactions = ref.watch(transactionsProvider).value ?? [];
+    final userDoc = ref.watch(currentUserDocProvider).value;
+    final isParent = userDoc?.role == UserRole.parent;
+
+    return SafeArea(
+      child: membersAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => FriendlyState(
+          icon: Icons.cloud_off,
+          title: 'Anggota belum termuat',
+          message: 'Periksa koneksi lalu coba lagi.',
+          actionLabel: 'Coba lagi',
+          onAction: () => ref.invalidate(membersProvider),
+        ),
+        data: (members) {
+          final total = familyBalance(members, transactions);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+            children: [
+              PageHeader(
+                title: 'Keluarga',
+                subtitle:
+                    '${members.length} anggota • Saldo total ${formatRupiah(total)}',
+              ),
+              const SizedBox(height: 14),
+              if (members.isEmpty)
+                DuitCard(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Belum ada anggota keluarga.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: DuitColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isParent
+                            ? 'Tambahkan anggota pertama, misalnya '
+                                  'profil Adek tanpa akun.'
+                            : 'Minta Papa atau Mama menambahkan '
+                                  'anggota keluarga.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          color: DuitColors.muted,
+                        ),
+                      ),
+                      if (isParent && userDoc?.familyId != null) ...[
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(200, 54),
+                          ),
+                          onPressed: () =>
+                              _addMember(context, ref, userDoc!.familyId!),
+                          child: const Text('Tambah anggota'),
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              else
+                DuitCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < members.length; i++) ...[
+                        if (i > 0)
+                          const Divider(
+                            height: 1,
+                            indent: 62,
+                            color: DuitColors.divider,
+                          ),
+                        InkWell(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  MemberDetailScreen(memberId: members[i].id),
+                            ),
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            child: Row(
+                              children: [
+                                MemberAvatar(member: members[i], radius: 24),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        members[i].name,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
+                                          color: DuitColors.ink,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _roleLabel(
+                                          members[i],
+                                          userDoc?.memberId,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: DuitColors.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  formatRupiah(
+                                    memberBalance(members[i], transactions),
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: DuitColors.ink,
+                                  ),
+                                ),
+                                if (isParent && userDoc?.familyId != null)
+                                  IconButton(
+                                    tooltip:
+                                        'Ubah nama dan warna ${members[i].name}',
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 22,
+                                      color: DuitColors.muted,
+                                    ),
+                                    onPressed: () => showEditMemberDialog(
+                                      context,
+                                      ref,
+                                      member: members[i],
+                                      familyId: userDoc!.familyId!,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              if (isParent) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: DuitColors.blue,
+                      minimumSize: const Size.fromHeight(56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    onPressed: userDoc?.familyId == null
+                        ? null
+                        : () => _addMember(context, ref, userDoc!.familyId!),
+                    icon: const DuitIcon(
+                      DuitIconKind.plus,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    label: const Text('Tambah anggota'),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              const Text(
+                'Kelola',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: DuitColors.ink,
+                ),
+              ),
+              const SizedBox(height: 10),
+              DuitCard(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Column(
+                  children: [
+                    _MenuRow(
+                      icon: DuitIconKind.grid,
+                      title: 'Kelola kategori',
+                      subtitle: 'Kategori bawaan + kustom',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CategorySettingsScreen(),
+                        ),
+                      ),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 66,
+                      color: DuitColors.divider,
+                    ),
+                    _MenuRow(
+                      icon: DuitIconKind.mail,
+                      title: 'Kode undangan',
+                      subtitle: isParent
+                          ? 'Buat kode untuk anggota baru'
+                          : 'Hanya orang tua yang bisa melihat',
+                      onTap: isParent && userDoc != null
+                          ? () => _generateInvite(
+                              context,
+                              ref,
+                              userDoc.familyId!,
+                              userDoc.uid,
+                            )
+                          : null,
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 66,
+                      color: DuitColors.divider,
+                    ),
+                    _MenuRow(
+                      icon: DuitIconKind.download,
+                      title: 'Ekspor data (CSV)',
+                      subtitle: 'Unduh riwayat transaksi',
+                      onTap: () => _exportCsv(context, ref, members),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 66,
+                      color: DuitColors.divider,
+                    ),
+                    _MenuRow(
+                      icon: DuitIconKind.tune,
+                      title: 'Profil & pengaturan',
+                      subtitle: 'Nama keluarga dan akunmu',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ProfileScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: DuitColors.expense,
+                    minimumSize: const Size.fromHeight(56),
+                  ),
+                  onPressed: () => _logout(context, ref),
+                  child: const Text('Keluar dari akun'),
+                ),
+              ),
+            ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Gagal memuat anggota: $e')),
+      ),
+    );
+  }
+
+  String _roleLabel(MemberModel member, String? myMemberId) {
+    if (member.id == myMemberId) return 'Kamu';
+    return switch (member.role) {
+      MemberRole.parent => 'Orang tua',
+      MemberRole.sibling => 'Kakak',
+      MemberRole.child => 'Tanpa akun',
+    };
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  final DuitIconKind icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  const _MenuRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 68),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: DuitColors.selectedTint,
+              child: DuitIcon(icon, color: DuitColors.blue, size: 20),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: enabled ? DuitColors.ink : DuitColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: DuitColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (enabled)
+              const DuitIcon(
+                DuitIconKind.chevronRight,
+                size: 20,
+                color: DuitColors.muted,
+              ),
+          ],
+        ),
       ),
     );
   }

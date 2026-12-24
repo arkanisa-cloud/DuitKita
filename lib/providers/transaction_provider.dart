@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/transaction_model.dart';
 import '../models/category_model.dart';
 import '../services/transaction_service.dart';
@@ -17,8 +18,7 @@ final categoryServiceProvider = Provider<CategoryService>((ref) {
 
 /// Stream provider untuk semua transaksi keluarga.
 /// Depends on currentUserDocProvider — jika familyId null, returns empty list.
-final transactionsProvider =
-    StreamProvider<List<TransactionModel>>((ref) {
+final transactionsProvider = StreamProvider<List<TransactionModel>>((ref) {
   final userDoc = ref.watch(currentUserDocProvider);
 
   return userDoc.when(
@@ -30,14 +30,13 @@ final transactionsProvider =
       return service.watchTransactions(user.familyId!);
     },
     loading: () => Stream.value([]),
-    error: (_, __) => Stream.value([]),
+    error: (e, st) => Stream.error(e, st),
   );
 });
 
 /// Stream provider untuk semua kategori keluarga.
 /// Depends on currentUserDocProvider — jika familyId null, returns empty list.
-final categoriesProvider =
-    StreamProvider<List<CategoryModel>>((ref) {
+final categoriesProvider = StreamProvider<List<CategoryModel>>((ref) {
   final userDoc = ref.watch(currentUserDocProvider);
 
   return userDoc.when(
@@ -49,6 +48,6 @@ final categoriesProvider =
       return service.watchCategories(user.familyId!);
     },
     loading: () => Stream.value([]),
-    error: (_, __) => Stream.value([]),
+    error: (e, st) => Stream.error(e, st),
   );
 });

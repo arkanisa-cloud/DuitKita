@@ -1,0 +1,70 @@
+name: Deploy Firestore Rules (manual)
+
+# Mode "cek" hanya membuktikan secret FIREBASE_SERVICE_ACCOUNT bekerja,
+# tanpa mengubah apa pun; ia jalan otomatis saat file ini atau
+# firestore.rules berubah di dev-nuri (workflow_dispatch baru bisa
+# dipicu setelah workflow ada di branch utama). Deploy sungguhan hanya
+# lewat pemicuan manual mode deploy sambil mengetik DEPLOY, setelah
+# Arkan menyetujui.
+
+on:
+  push:
+    branches: [dev-nuri]
+    paths:
+      - '.github/workflows/deploy-firestore-rules.yml'
+      - 'firestore.rules'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'cek = buktikan secret saja, deploy = terapkan rules'
+        type: choice
+        options: [cek, deploy]
+        default: cek
+      konfirmasi:
+        description: 'Untuk deploy, ketik DEPLOY (persetujuan Arkan)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tolak deploy tanpa konfirmasi
+        if: inputs.mode == 'deploy' && inputs.konfirmasi != 'DEPLOY'
+        run: |
+          echo "::error::Deploy ditolak: konfirmasi DEPLOY tidak ada."
+          exit 1
+
+      - name: Autentikasi service account terbatas
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Cek secret dan izin rules (tanpa mengubah apa pun)
+        if: inputs.mode != 'deploy'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+        run: |
+          gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet
+          TOKEN=$(gcloud auth print-access-token)
+          status=$(curl -s -o /tmp/rulesets.json -w '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            "https://firebaserules.googleapis.com/v1/projects/flutter-firebase-app-cd11b/rulesets?pageSize=1")
+          echo "HTTP $status dari Firebase Rules API"
+          test "$status" = "200"
+
+      - name: Deploy Firestore Rules
+        if: inputs.mode == 'deploy' && inputs.konfirmasi == 'DEPLOY'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+        run: |
+          npx --yes firebase-tools@latest deploy \
+            --only firestore:rules \
+            --project flutter-firebase-app-cd11b \
+            --non-interactive

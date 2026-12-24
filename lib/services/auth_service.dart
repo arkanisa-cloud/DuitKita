@@ -1,16 +1,22 @@
+import 'dart:developer' as developer;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
+
 import '../core/constants.dart';
+import '../core/offline_write.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
+import 'category_service.dart';
 
 /// Service untuk Firebase Authentication (Email & Password).
 /// Register flow menggunakan WriteBatch untuk atomic consistency.
 /// Semua FirebaseAuth error di-wrap ke AuthException.
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // Lazy agar service bisa dibuat di test tanpa Firebase terinisialisasi.
+  FirebaseAuth get _auth => FirebaseAuth.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
   final Uuid _uuid = const Uuid();
 
   // ─── Auth State ──────────────────────────────────
@@ -58,8 +64,7 @@ class AuthService {
       final batch = _firestore.batch();
 
       // 2a. Buat family doc (autoId)
-      final familyRef =
-          _firestore.collection(FirestorePaths.families).doc();
+      final familyRef = _firestore.collection(FirestorePaths.families).doc();
       batch.set(familyRef, {
         'name': '$name\'s Family',
         'createdBy': uid,
@@ -76,13 +81,14 @@ class AuthService {
         'name': name,
         'role': MemberRole.parent.name, // Enum name
         'color': DefaultColors.parent,
+        'userId': uid,
+        'openingBalance': 0,
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
 
       // 2c. Buat user doc
-      final userRef =
-          _firestore.collection(FirestorePaths.users).doc(uid);
+      final userRef = _firestore.collection(FirestorePaths.users).doc(uid);
       batch.set(userRef, {
         'name': name,
         'email': email,
@@ -93,12 +99,25 @@ class AuthService {
       });
 
       await batch.commit();
+
+      // Kategori bawaan dibuat setelah user doc tersimpan: rules kategori
+      // mensyaratkan user sudah anggota keluarga, jadi tidak bisa satu
+      // batch dengan pembuatan keluarga. Gagal seeding tidak membatalkan
+      // akun; keluarga bisa membuatnya dari menu Kelola Kategori.
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          await CategoryService().seedSystemCategories(familyRef.id);
+          break;
+        } catch (e) {
+          developer.log('Seeding kategori bawaan gagal: $e', name: 'DuitKita');
+        }
+      }
     } catch (e) {
       // Rollback: hapus Firebase Auth user agar tidak ada orphan account
       try {
         await credential.user!.delete();
-      } catch (_) {
-        // Best effort rollback
+      } catch (rollbackError) {
+        developer.log('Rollback akun gagal: $rollbackError', name: 'DuitKita');
       }
       throw const AuthException(
         'Gagal membuat data keluarga. Silakan coba lagi.',
@@ -125,6 +144,39 @@ class AuthService {
     }
   }
 
+  // ─── Lupa kata sandi ─────────────────────────────
+  /// Kirim email atur ulang kata sandi. Email yang tidak terdaftar
+  /// disamarkan sebagai sukses agar tidak membocorkan siapa punya akun.
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (e) {
+      final message = passwordResetErrorMessage(e.code);
+      if (message != null) throw AuthException(message);
+    } catch (e) {
+      throw const AuthException(
+        'Email atur ulang belum bisa dikirim. Coba lagi sebentar.',
+      );
+    }
+  }
+
+  /// Ganti nama akun sendiri (dokumen users milik sendiri; rules
+  /// mengizinkan). Kembali true bila tersinkron, false bila offline.
+  Future<bool> updateOwnName(String name) async {
+    final uid = getRequiredUid();
+    try {
+      return await waitWriteAck(
+        _firestore.collection(FirestorePaths.users).doc(uid).update({
+          'name': name.trim(),
+        }),
+      );
+    } on FirebaseException catch (e) {
+      throw AuthException(
+        friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+      );
+    }
+  }
+
   // ─── Logout ──────────────────────────────────────
   Future<void> logout() async {
     try {
@@ -136,13 +188,11 @@ class AuthService {
 
   // ─── User Doc Stream ────────────────────────────
   Stream<Map<String, dynamic>?> userDocStream(String uid) {
-    return _firestore
-        .collection(FirestorePaths.users)
-        .doc(uid)
-        .snapshots()
-        .map((doc) {
-      if (!doc.exists) return null;
-      return {'uid': doc.id, ...doc.data()!};
-    });
+    return _firestore.collection(FirestorePaths.users).doc(uid).snapshots().map(
+      (doc) {
+        if (!doc.exists) return null;
+        return {'uid': doc.id, ...doc.data()!};
+      },
+    );
   }
 }

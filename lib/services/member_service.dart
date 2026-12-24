@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../core/constants.dart';
+import '../core/offline_write.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart'; // Import enums
 import '../models/member_model.dart';
@@ -7,7 +9,8 @@ import '../models/member_model.dart';
 /// Service untuk CRUD member dalam keluarga.
 /// Write operations: parent only (enforced by security rules).
 class MemberService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // Lazy agar service bisa dibuat di test tanpa Firebase terinisialisasi.
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   CollectionReference _membersCol(String familyId) => _firestore
       .collection(FirestorePaths.families)
@@ -16,17 +19,25 @@ class MemberService {
 
   // ─── Read ────────────────────────────────────────
   Stream<List<MemberModel>> watchMembers(String familyId) {
+    // Urut di client: where+orderBy butuh composite index Firestore,
+    // padahal anggota keluarga cuma segelintir.
     return _membersCol(familyId)
         .where('isActive', isEqualTo: true)
-        .orderBy('createdAt')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => MemberModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) =>
+              snapshot.docs
+                  .map((doc) => MemberModel.fromFirestore(doc))
+                  .toList()
+                ..sort(
+                  (a, b) => (a.createdAt ?? DateTime(9999)).compareTo(
+                    b.createdAt ?? DateTime(9999),
+                  ),
+                ),
+        );
   }
 
-  Future<MemberModel?> getMember(
-      String familyId, String memberId) async {
+  Future<MemberModel?> getMember(String familyId, String memberId) async {
     try {
       final doc = await _membersCol(familyId).doc(memberId).get();
       if (!doc.exists) return null;
@@ -37,7 +48,10 @@ class MemberService {
   }
 
   Future<List<MemberModel>> getMembersByRole(
-      String familyId, MemberRole role) async { // Use Enum
+    String familyId,
+    MemberRole role,
+  ) async {
+    // Use Enum
     try {
       final snapshot = await _membersCol(familyId)
           .where('role', isEqualTo: role.name) // Enum name
@@ -47,8 +61,7 @@ class MemberService {
           .map((doc) => MemberModel.fromFirestore(doc))
           .toList();
     } on FirebaseException catch (e) {
-      throw AppException(
-          'Gagal mengambil data member: ${e.message}');
+      throw AppException('Gagal mengambil data member: ${e.message}');
     }
   }
 
@@ -58,6 +71,7 @@ class MemberService {
     required String name,
     required MemberRole role, // Use Enum
     required String color,
+    int openingBalance = 0,
   }) async {
     try {
       final ref = _membersCol(familyId).doc();
@@ -65,42 +79,57 @@ class MemberService {
         'name': name,
         'role': role.name,
         'color': color,
+        'openingBalance': openingBalance,
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
       return ref.id;
     } on FirebaseException catch (e) {
       throw AppException(
-          'Gagal menambah member: ${e.message}');
+        friendlyErrorMessage(e, fallback: 'Gagal menambah. Coba lagi.'),
+      );
     }
   }
 
-  Future<void> updateMember({
+  /// Field yang boleh diubah dari aplikasi. Peran dan kaitan akun
+  /// tidak diubah di sini; hak tulis tetap orang tua (rules).
+  static const _allowedUpdateFields = {
+    'name',
+    'color',
+    'colorCustom',
+    'openingBalance',
+    'isActive',
+  };
+
+  /// Kembali true bila tersinkron, false bila menunggu internet.
+  Future<bool> updateMember({
     required String familyId,
     required String memberId,
     required Map<String, dynamic> data,
   }) async {
-    // Sanitize Enum Role
-    if (data.containsKey('role') && data['role'] is MemberRole) {
-      data['role'] = (data['role'] as MemberRole).name;
+    final sanitized = {
+      for (final e in data.entries)
+        if (_allowedUpdateFields.contains(e.key)) e.key: e.value,
+    };
+    if (sanitized.isEmpty) {
+      throw const AppException('Tidak ada yang diubah.');
     }
-
     try {
-      await _membersCol(familyId).doc(memberId).update(data);
+      return await waitWriteAck(
+        _membersCol(familyId).doc(memberId).update(sanitized),
+      );
     } on FirebaseException catch (e) {
-      throw AppException('Gagal update member: ${e.message}');
+      throw AppException(
+        friendlyErrorMessage(e, fallback: 'Gagal menyimpan. Coba lagi.'),
+      );
     }
   }
 
-  Future<void> deactivateMember(
-      String familyId, String memberId) async {
+  Future<void> deactivateMember(String familyId, String memberId) async {
     try {
-      await _membersCol(familyId)
-          .doc(memberId)
-          .update({'isActive': false});
+      await _membersCol(familyId).doc(memberId).update({'isActive': false});
     } on FirebaseException catch (e) {
-      throw AppException(
-          'Gagal menonaktifkan member: ${e.message}');
+      throw AppException('Gagal menonaktifkan member: ${e.message}');
     }
   }
 }

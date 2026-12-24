@@ -1,10 +1,13 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsBinding;
+
+import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/duit_theme.dart';
 import 'firebase_options.dart';
 import 'screens/auth_gate.dart';
 
@@ -19,6 +22,9 @@ import 'screens/auth_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Semantik selalu aktif: membantu pembaca layar dan smoke test emulator
+  // membaca teks layar yang tampil.
+  SemanticsBinding.instance.ensureSemantics();
 
   // ── 1. GLOBAL ERROR HANDLERS ───────────────────────────────────────────
 
@@ -54,9 +60,7 @@ void main() async {
   };
 
   // ── 3. FIREBASE INITIALIZATION ─────────────────────────────────────────
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Enable Firestore offline persistence with unlimited cache.
   // This ensures the app works seamlessly even without internet connectivity.
@@ -66,11 +70,7 @@ void main() async {
   );
 
   // ── 4. RUN APP ─────────────────────────────────────────────────────────
-  runApp(
-    const ProviderScope(
-      child: DuitKita(),
-    ),
-  );
+  runApp(const ProviderScope(child: DuitKita()));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -89,48 +89,36 @@ class DuitKita extends StatelessWidget {
       title: 'DuitKita',
       debugShowCheckedModeBanner: false,
 
-      // Material 3 dynamic color scheme
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF1565C0), // Deep blue brand color
-        useMaterial3: true,
-        brightness: Brightness.light,
-        // Consistent input decoration across all screens
-        inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          filled: true,
-          fillColor: Colors.grey.shade50,
-        ),
-        // Consistent card theme
-        cardTheme: CardTheme(
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
+      // Tema acuan desain final, tanpa dark mode.
+      theme: duitTheme(),
+      themeMode: ThemeMode.light,
 
-      darkTheme: ThemeData(
-        colorSchemeSeed: const Color(0xFF1565C0),
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+      // Di layar lebar (pratinjau browser laptop) konten dibatasi selebar
+      // HP dan ditengahkan, menyerupai frame FigCraft 390px; di HP asli
+      // tetap penuh.
+      builder: (context, child) {
+        return ColoredBox(
+          color: const Color(0xFFE3EAF2),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: DuitColors.background,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x1A10243E),
+                      blurRadius: 32,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
           ),
-          filled: true,
-        ),
-        cardTheme: CardTheme(
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
-
-      // Follow system dark/light mode
-      themeMode: ThemeMode.system,
+        );
+      },
 
       home: const AuthGate(),
     );
@@ -165,20 +153,20 @@ class _AppErrorWidget extends StatelessWidget {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
+                  color: DuitColors.selectedTint,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.warning_amber_rounded,
                   size: 56,
-                  color: Colors.orange.shade700,
+                  color: DuitColors.blue,
                 ),
               ),
               const SizedBox(height: 24),
 
               // Main message
               const Text(
-                'Oops, terjadi kesalahan.',
+                'Aplikasi mengalami gangguan.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 20,
@@ -191,12 +179,12 @@ class _AppErrorWidget extends StatelessWidget {
 
               // Reassurance message
               Text(
-                'Tenang, data Anda tetap aman.\n'
+                'Tenang, data keluarga tetap aman.\n'
                 'Silakan tutup dan buka kembali aplikasi.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
-                  color: Colors.grey.shade600,
+                  color: DuitColors.muted,
                   fontWeight: FontWeight.normal,
                   decoration: TextDecoration.none,
                   height: 1.5,
@@ -206,22 +194,25 @@ class _AppErrorWidget extends StatelessWidget {
 
               // Visual safety badge
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color: DuitColors.selectedTint,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.green.shade200),
+                  border: Border.all(color: DuitColors.line),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.shield, size: 18, color: Colors.green.shade700),
+                    Icon(Icons.shield, size: 18, color: DuitColors.income),
                     const SizedBox(width: 8),
                     Text(
                       'Data offline tersimpan dengan aman',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.green.shade700,
+                        color: DuitColors.income,
                         fontWeight: FontWeight.w600,
                         decoration: TextDecoration.none,
                       ),

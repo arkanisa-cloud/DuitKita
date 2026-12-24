@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/category_icons.dart';
+import '../../core/duit_theme.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../providers/auth_provider.dart';
@@ -14,46 +16,18 @@ class CategorySettingsScreen extends ConsumerStatefulWidget {
       _CategorySettingsScreenState();
 }
 
-class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen> {
-  IconData _getCategoryIcon(String iconString) {
-    switch (iconString) {
-      case 'food':
-        return Icons.fastfood;
-      case 'transport':
-        return Icons.directions_car;
-      case 'shopping':
-        return Icons.shopping_cart;
-      case 'salary':
-        return Icons.monetization_on;
-      case 'gift':
-        return Icons.card_giftcard;
-      case 'home':
-        return Icons.home;
-      case 'health':
-        return Icons.local_hospital;
-      default:
-        return Icons.category;
-    }
-  }
-
-  Future<void> _showAddCategoryDialog(BuildContext context, WidgetRef ref) async {
+class _CategorySettingsScreenState
+    extends ConsumerState<CategorySettingsScreen> {
+  Future<void> _showAddCategoryDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
     final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController();
-    
+
     // Default form states
     TransactionType selectedType = TransactionType.expense;
     String selectedIconString = 'category';
-
-    final List<Map<String, dynamic>> availableIcons = [
-      {'name': 'Makanan', 'value': 'food', 'icon': Icons.fastfood},
-      {'name': 'Transport', 'value': 'transport', 'icon': Icons.directions_car},
-      {'name': 'Belanja', 'value': 'shopping', 'icon': Icons.shopping_cart},
-      {'name': 'Gaji', 'value': 'salary', 'icon': Icons.monetization_on},
-      {'name': 'Hadiah', 'value': 'gift', 'icon': Icons.card_giftcard},
-      {'name': 'Rumah', 'value': 'home', 'icon': Icons.home},
-      {'name': 'Kesehatan', 'value': 'health', 'icon': Icons.local_hospital},
-      {'name': 'Lainnya', 'value': 'category', 'icon': Icons.category},
-    ];
 
     await showDialog(
       context: context,
@@ -88,7 +62,7 @@ class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen>
                         },
                       ),
                       const SizedBox(height: 16),
-                      
+
                       // Input Name
                       TextFormField(
                         controller: nameController,
@@ -101,18 +75,18 @@ class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen>
                             : null,
                       ),
                       const SizedBox(height: 16),
-                      
+
                       // Icon Picker
                       DropdownButtonFormField<String>(
-                        value: selectedIconString,
-                        items: availableIcons.map((iconData) {
+                        initialValue: selectedIconString,
+                        items: categoryIconChoices.map((choice) {
                           return DropdownMenuItem<String>(
-                            value: iconData['value'] as String,
+                            value: choice.value,
                             child: Row(
                               children: [
-                                Icon(iconData['icon'] as IconData, size: 20),
+                                Icon(categoryIcon(choice.value), size: 20),
                                 const SizedBox(width: 8),
-                                Text(iconData['name'] as String),
+                                Text(choice.name),
                               ],
                             ),
                           );
@@ -139,26 +113,34 @@ class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen>
                     if (formKey.currentState!.validate()) {
                       final userDoc = ref.read(currentUserDocProvider).value;
                       if (userDoc?.familyId == null) return;
-                      
+
                       try {
-                         await ref.read(categoryServiceProvider).createCategory(
-                          familyId: userDoc!.familyId!,
-                          name: nameController.text.trim(),
-                          type: selectedType,
-                          icon: selectedIconString,
-                        );
-                        
+                        await ref
+                            .read(categoryServiceProvider)
+                            .createCategory(
+                              familyId: userDoc!.familyId!,
+                              name: nameController.text.trim(),
+                              type: selectedType,
+                              icon: selectedIconString,
+                            );
+
                         // Menangani pop context jika widget belum dimount unmounted
                         if (ctx.mounted) {
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Kategori berhasil ditambahkan!'), backgroundColor: Colors.green),
+                            const SnackBar(
+                              content: Text('Kategori berhasil ditambahkan!'),
+                              backgroundColor: DuitColors.income,
+                            ),
                           );
                         }
                       } on CategoryException catch (e) {
                         if (ctx.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                           SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+                            SnackBar(
+                              content: Text(e.message),
+                              backgroundColor: DuitColors.expense,
+                            ),
                           );
                         }
                       }
@@ -172,22 +154,37 @@ class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen>
         );
       },
     );
-    
-    // Dispose manual variable after close dialog 
-    nameController.dispose();
+
+    // Dispose manual variable after close dialog
+    Future<void>.delayed(
+      const Duration(milliseconds: 400),
+      nameController.dispose,
+    );
   }
 
-  Future<void> _deleteCategory(BuildContext context, WidgetRef ref, String familyId, String categoryId) async {
+  Future<void> _deleteCategory(
+    BuildContext context,
+    WidgetRef ref,
+    String familyId,
+    String categoryId,
+  ) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Kategori?'),
-        content: const Text('Kategori ini akan hilang untuk semua anggota. (Transaksi dengan kategori ini tetap ada tapi label kategorinya mungkin hilang)'),
+        content: const Text(
+          'Kategori ini tidak akan muncul lagi saat mencatat. Transaksi lama tetap aman: bila kategori sudah pernah dipakai, ia diarsipkan, bukan dihapus.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true), 
+            style: ElevatedButton.styleFrom(
+              backgroundColor: DuitColors.expense,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Hapus', style: TextStyle(color: Colors.white)),
           ),
         ],
@@ -196,17 +193,31 @@ class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen>
 
     if (confirm == true) {
       try {
-        await ref.read(categoryServiceProvider).deleteCategory(familyId: familyId, categoryId: categoryId);
-        if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Berhasil dihapus')),
+        final archived = await ref
+            .read(categoryServiceProvider)
+            .deleteOrArchiveCategory(
+              familyId: familyId,
+              categoryId: categoryId,
             );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                archived
+                    ? 'Kategori diarsipkan. Transaksi lama tetap aman.'
+                    : 'Kategori dihapus.',
+              ),
+            ),
+          );
         }
       } catch (e) {
-         if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Gagal menghapus: $e'), backgroundColor: Colors.red),
-            );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Kategori belum bisa dihapus. Coba lagi sebentar.'),
+              backgroundColor: DuitColors.expense,
+            ),
+          );
         }
       }
     }
@@ -221,42 +232,105 @@ class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen>
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Kelola Kategori'),
+          leadingWidth: 76,
+          leading: const DuitBackButton(),
+          title: const Text('Kelola kategori'),
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Pengeluaran', icon: Icon(Icons.arrow_upward, size: 16)),
-              Tab(text: 'Pemasukan', icon: Icon(Icons.arrow_downward, size: 16)),
+              Tab(
+                text: 'Pengeluaran',
+                icon: Icon(Icons.arrow_downward, size: 18),
+              ),
+              Tab(text: 'Pemasukan', icon: Icon(Icons.arrow_upward, size: 18)),
             ],
           ),
         ),
         body: categoriesAsync.when(
           data: (categories) {
-            final expenses = categories.where((c) => c.isExpense).toList();
-            final incomes = categories.where((c) => c.isIncome).toList();
+            final active = categories.where((c) => !c.isArchived).toList();
+            final expenses = active.where((c) => c.isExpense).toList();
+            final incomes = active.where((c) => c.isIncome).toList();
 
             return TabBarView(
               children: [
                 // TAB PENGELUARAN
-                _buildCategoryList(expenses, Colors.red, userDoc?.familyId),
+                _buildCategoryList(
+                  expenses,
+                  DuitColors.expense,
+                  userDoc?.familyId,
+                ),
                 // TAB PEMASUKAN
-                _buildCategoryList(incomes, Colors.green, userDoc?.familyId),
+                _buildCategoryList(
+                  incomes,
+                  DuitColors.income,
+                  userDoc?.familyId,
+                ),
               ],
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Gagal memuat kategori: $e')),
+          error: (e, _) => FriendlyState(
+            icon: Icons.cloud_off,
+            title: 'Kategori belum termuat',
+            message: 'Periksa koneksi lalu coba lagi.',
+            actionLabel: 'Coba lagi',
+            onAction: () => ref.invalidate(categoriesProvider),
+          ),
         ),
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: FloatingActionButton.extended(
+          backgroundColor: DuitColors.blue,
+          foregroundColor: Colors.white,
           onPressed: () => _showAddCategoryDialog(context, ref),
-          child: const Icon(Icons.add),
+          icon: const Icon(Icons.add),
+          label: const Text('Kategori'),
         ),
       ),
     );
   }
 
-  Widget _buildCategoryList(List categories, Color colorTheme, String? familyId) {
+  Widget _buildCategoryList(
+    List categories,
+    Color colorTheme,
+    String? familyId,
+  ) {
     if (categories.isEmpty) {
-      return const Center(child: Text('Belum ada data kategori.'));
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Belum ada kategori. Kategori bawaan bisa dibuat sekarang.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: familyId == null
+                    ? null
+                    : () async {
+                        try {
+                          await ref
+                              .read(categoryServiceProvider)
+                              .seedSystemCategories(familyId);
+                        } on CategoryException catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.message),
+                                backgroundColor: DuitColors.expense,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                child: const Text('Buat kategori bawaan'),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     return ListView.builder(
@@ -264,21 +338,32 @@ class _CategorySettingsScreenState extends ConsumerState<CategorySettingsScreen>
       padding: const EdgeInsets.only(bottom: 80, top: 16),
       itemBuilder: (context, index) {
         final category = categories[index];
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: colorTheme.withOpacity(0.1),
-              child: Icon(_getCategoryIcon(category.icon), color: colorTheme),
-            ),
-            title: Text(category.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.grey),
-              onPressed: () {
-                if (familyId != null) {
-                  _deleteCategory(context, ref, familyId, category.id);
-                }
-              },
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+          child: DuitCard(
+            child: ListTile(
+              minTileHeight: 64,
+              leading: CircleAvatar(
+                backgroundColor: colorTheme.withValues(alpha: 0.1),
+                child: Icon(categoryIcon(category.icon), color: colorTheme),
+              ),
+              title: Text(
+                category.name,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: DuitColors.ink,
+                ),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline, color: DuitColors.muted),
+                tooltip: 'Hapus kategori',
+                onPressed: () {
+                  if (familyId != null) {
+                    _deleteCategory(context, ref, familyId, category.id);
+                  }
+                },
+              ),
             ),
           ),
         );

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:uuid/uuid.dart';
+
 import '../core/constants.dart';
 import '../core/exceptions.dart';
 import '../core/enums.dart';
@@ -124,22 +125,20 @@ class FamilyService {
           'color': memberRole == MemberRole.parent
               ? DefaultColors.parent
               : DefaultColors.sibling,
+          'userId': uid,
+          'inviteCode': code,
+          'openingBalance': 0,
           'isActive': true,
           'createdAt': FieldValue.serverTimestamp(),
         });
 
         // 3. Update users/{uid} (Merge = true)
-        final userRef =
-            _firestore.collection(FirestorePaths.users).doc(uid);
-        transaction.set(
-          userRef,
-          {
-            'familyId': familyId,
-            'memberId': memberId,
-            'role': userRole.name,
-          },
-          SetOptions(merge: true),
-        );
+        final userRef = _firestore.collection(FirestorePaths.users).doc(uid);
+        transaction.set(userRef, {
+          'familyId': familyId,
+          'memberId': memberId,
+          'role': userRole.name,
+        }, SetOptions(merge: true));
       });
     } on AppException {
       rethrow; // Re-throw custom exceptions
@@ -167,21 +166,27 @@ class FamilyService {
   }
 
   Stream<List<MemberModel>> watchMembers(String familyId) {
+    // Urut di client: where+orderBy butuh composite index Firestore,
+    // padahal anggota keluarga cuma segelintir.
     return _membersCol(familyId)
         .where('isActive', isEqualTo: true)
-        .orderBy('createdAt')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => MemberModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) =>
+              snapshot.docs
+                  .map((doc) => MemberModel.fromFirestore(doc))
+                  .toList()
+                ..sort(
+                  (a, b) => (a.createdAt ?? DateTime(9999)).compareTo(
+                    b.createdAt ?? DateTime(9999),
+                  ),
+                ),
+        );
   }
 
   // ─── Update Family (Explicit) ────────────────────
   /// Update nama keluarga.
-  Future<void> updateFamilyName(
-    String familyId,
-    String newName,
-  ) async {
+  Future<void> updateFamilyName(String familyId, String newName) async {
     if (newName.trim().isEmpty) {
       throw const AppException('Nama keluarga tidak boleh kosong.');
     }

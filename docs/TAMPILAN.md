@@ -15,7 +15,7 @@ Tombol tambah transaksi besar selalu terlihat.
 1. **Dashboard** — saldo besar adalah total saldo keluarga (saldo awal
    semua anggota + pemasukan − pengeluaran; transfer antaranggota tidak
    mengubah total). Di bawahnya card ringkasan saldo per anggota
-   (Papa, Mama, Arkan, Adek) dengan warna masing-masing, lalu ringkasan
+   (Papa, Mama, Kakak, Adek) dengan warna masing-masing, lalu ringkasan
    pemasukan/pengeluaran bulan ini dan transaksi terakhir.
    Mengetuk card anggota membuka halaman anggota.
 2. **Transaksi** — riwayat lengkap: cari kata, filter

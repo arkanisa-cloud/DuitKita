@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/duit_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../core/exceptions.dart';
@@ -42,12 +44,14 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
       // Ambil FamilyService via metode read (menggunakan ref Provider)
       // Ini adalah praktik standar Dependency Injection di Riverpod
       final familyService = ref.read(familyServiceProvider);
-      
+
       // Kita memerlukan properti 'name' dari userDoc milik pengguna ini untuk ditambahkan sebagai bagian keluarga
       final userDoc = ref.read(currentUserDocProvider).value;
-      
+
       if (userDoc == null) {
-        throw const AuthException('Data identitas user anda belum siap. Silakan ulang beberapa saat.');
+        throw const AuthException(
+          'Data identitas user anda belum siap. Silakan ulang beberapa saat.',
+        );
       }
 
       // Panggil service untuk join berdasarkan nilai string dan data nama user.
@@ -55,25 +59,32 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
         rawInviteInput: _inviteCodeController.text.trim(),
         name: userDoc.name,
       );
-      
+
       // PERHATIKAN: Setelah service joinFamily berhasil, service tersebut menyimpan (SetOptions merge)
       // data baru ke Firestore. Riverpod yang senantiasa mendengarkan currentUserDocProvider (di AuthGate)
       // akan mendapatkan snapshot terbaru di mana familyId != null.
       // Dengan demikian, aplikasi secara otomatis pindah ke HomeScreen (Dashboard)
       // tanpa bantuan fungsi Navigator.push(context, route).
-      
     } on AppException catch (e) {
       // Custom Error (termasuk InvalidInviteFormatException, dll.)
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: DuitColors.expense,
+          ),
         );
       }
     } catch (e) {
       // Skenario terburuk tangkap exception secara luas
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Terjadi kesalahan tidak terduga: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              'Gabung belum berhasil. Periksa kode dan koneksi lalu coba lagi.',
+            ),
+            backgroundColor: DuitColors.expense,
+          ),
         );
       }
     } finally {
@@ -90,7 +101,7 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
     // Memanggil AuthService untuk logout via ref provider
     final authService = ref.read(authServiceProvider);
     await authService.logout();
-    
+
     // AuthGate akan mendeteksi session auth Firebase lenyap sehingga mendepak rute menuju LoginScreen kembali.
   }
 
@@ -98,69 +109,81 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gabung Keluarga'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: _logout,
-            tooltip: 'Logout', // Tombol ini disediakan sebagaimana disyaratkan oleh requirement
-          ),
-        ],
+        leadingWidth: 76,
+        leading: const DuitBackButton(),
+        title: const Text('Gabung keluarga'),
+        actions: [TextButton(onPressed: _logout, child: const Text('Keluar'))],
       ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.group_add, size: 80, color: Colors.blue),
-                const SizedBox(height: 16),
-                
-                // Pesan Peringatan
-                const Text(
-                  'Anda belum tergabung dalam keluarga manapun.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 390),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: DuitLogo(size: 72)),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Masukkan kode undangan',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: DuitColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Kode ini dibuat oleh Papa atau Mama dari menu '
+                      'Keluarga di aplikasi mereka.',
+                      style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                    ),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Kode undangan',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: DuitColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _inviteCodeController,
+                      decoration: const InputDecoration(
+                        hintText: 'Tempel kode di sini',
+                        prefixIcon: Icon(Icons.mail_outline),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Kode undangan tidak boleh kosong';
+                        }
+                        if (!value.contains(':')) {
+                          return 'Kode belum lengkap. Salin seluruh kode dari Papa atau Mama.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: _isLoading ? null : _joinFamily,
+                      child: _isLoading
+                          ? const SizedBox(
+                              height: 22,
+                              width: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Gabung keluarga'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 32),
-                
-                // Form Invite Code
-                TextFormField(
-                  controller: _inviteCodeController,
-                  decoration: const InputDecoration(
-                    labelText: 'Invite Code',
-                    hintText: 'Contoh format: familyId:code',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.vpn_key),
-                  ),
-                  validator: (value) {
-                    // Validasi kosong dan kesesuaian pola format.
-                    // Ini melengkapi pola FamilyService yang mensyaratkan dua parts dari split(':')
-                    if (value == null || value.isEmpty) {
-                      return 'Invite Code tidak boleh kosong';
-                    }
-                    if (!value.contains(':')) {
-                      return 'Format Invite Code tidak valid. Harus mengandung kombinasi (:)';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 24),
-                
-                // Eksekusi fungsi penggabung (Join)
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  onPressed: _isLoading ? null : _joinFamily,
-                  child: _isLoading
-                      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Gabung Keluarga', style: TextStyle(fontSize: 16)),
-                ),
-              ],
+              ),
             ),
           ),
         ),
