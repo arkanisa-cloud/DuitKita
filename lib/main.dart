@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/semantics.dart' show SemanticsBinding;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -20,6 +22,9 @@ import 'screens/auth_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Semantik selalu aktif: membantu pembaca layar dan smoke test emulator
+  // membaca teks layar yang tampil.
+  SemanticsBinding.instance.ensureSemantics();
 
   // ── 1. GLOBAL ERROR HANDLERS ───────────────────────────────────────────
 
