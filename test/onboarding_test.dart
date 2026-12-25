@@ -8,6 +8,7 @@ import 'package:duitkita/models/user_model.dart';
 import 'package:duitkita/providers/auth_provider.dart';
 import 'package:duitkita/providers/family_provider.dart';
 import 'package:duitkita/providers/transaction_provider.dart';
+import 'package:duitkita/screens/onboarding/onboarding_screen.dart';
 import 'package:duitkita/screens/onboarding/spotlight_tour.dart';
 import 'package:duitkita/services/member_service.dart';
 import 'package:flutter/services.dart';
@@ -93,7 +94,11 @@ void main() {
   Future<_FakeMemberService> pump(
     WidgetTester tester, {
     required VoidCallback onDone,
+    List<MemberModel>? membersOverride,
+    UserModel? userOverride,
   }) async {
+    final useMembers = membersOverride ?? members;
+    final useUser = userOverride ?? user;
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -102,15 +107,15 @@ void main() {
       ProviderScope(
         overrides: [
           memberServiceProvider.overrideWithValue(fake),
-          currentUserDocProvider.overrideWith((ref) => Stream.value(user)),
-          membersProvider.overrideWith((ref) => Stream.value(members)),
+          currentUserDocProvider.overrideWith((ref) => Stream.value(useUser)),
+          membersProvider.overrideWith((ref) => Stream.value(useMembers)),
           transactionsProvider.overrideWith((ref) => Stream.value(const [])),
           categoriesProvider.overrideWith((ref) => Stream.value(categories)),
           familyProvider.overrideWith((ref) => Stream.value(null)),
         ],
         child: MaterialApp(
           theme: duitTheme(),
-          home: SpotlightTour(user: user, members: members, onDone: onDone),
+          home: SpotlightTour(user: useUser, members: useMembers, onDone: onDone),
         ),
       ),
     );
@@ -195,6 +200,97 @@ void main() {
     await tester.tap(find.text('Lewati'));
     await tester.pumpAndSettle();
     expect(find.text('Uangmu sekarang ada berapa?'), findsOneWidget);
+    expect(done, isFalse);
+  });
+
+  testWidgets(
+    'saldo child sudah terisi: akun kedua tidak ditawari lagi di tur',
+    (tester) async {
+      var done = false;
+      final filled = [
+        for (final m in members)
+          if (m.id == 'fafa')
+            MemberModel(
+              id: m.id,
+              name: m.name,
+              role: m.role,
+              color: m.color,
+              openingBalance: 20000,
+              openingBalances: const {'tunai': 20000, 'ewallet': 0, 'bank': 0},
+            )
+          else
+            m,
+      ];
+      final fake = await pump(
+        tester,
+        onDone: () => done = true,
+        membersOverride: filled,
+        userOverride: UserModel(
+          uid: 'uid-papa',
+          name: 'Papa',
+          email: 'papa@contoh.id',
+          familyId: 'keluarga',
+          role: UserRole.parent,
+          memberId: 'papa',
+        ),
+      );
+      await tester.tap(find.text('Lewati'));
+      await tester.pumpAndSettle();
+      expect(find.text('Uangmu sekarang ada berapa?'), findsOneWidget);
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      // Langsung selesai, tanpa langkah saldo Fafa, dan tidak ada
+      // tulisan ke profil Fafa (tidak dobel/menimpa).
+      expect(done, isTrue);
+      expect(find.text('Uang Fafa sekarang ada berapa?'), findsNothing);
+      expect(fake.updates.where((u) => u['memberId'] == 'fafa'), isEmpty);
+      // Simpan nilai yang sama menimpa, bukan menjumlah.
+      expect(fake.updates.single['openingBalance'],
+          (fake.updates.single['openingBalances'] as Map)
+              .values
+              .fold<int>(0, (a, b) => a + (b as int)));
+    },
+  );
+
+  testWidgets('menu manual tetap menawarkan saldo child yang terisi',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final filled = [
+      for (final m in members)
+        if (m.id == 'fafa')
+          MemberModel(
+            id: m.id,
+            name: m.name,
+            role: m.role,
+            color: m.color,
+            openingBalance: 20000,
+            openingBalances: const {'tunai': 20000, 'ewallet': 0, 'bank': 0},
+          )
+        else
+          m,
+    ];
+    var done = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          memberServiceProvider.overrideWithValue(_FakeMemberService()),
+        ],
+        child: MaterialApp(
+          theme: duitTheme(),
+          home: OpeningBalanceScreen(
+            user: user,
+            members: filled,
+            onDone: () => done = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lewati dulu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Uang Fafa sekarang ada berapa?'), findsOneWidget);
     expect(done, isFalse);
   });
 }

@@ -129,11 +129,19 @@ class OpeningBalanceScreen extends ConsumerStatefulWidget {
   final UserModel user;
   final List<MemberModel> members;
   final VoidCallback onDone;
+
+  /// Di tur, langkah saldo child hanya jalan sekali dalam satu
+  /// keluarga: bila sudah pernah diisi akun lain, dilewati otomatis
+  /// supaya tidak dobel/saling menimpa. Dari menu Keluarga manual
+  /// langkah child tetap ditawarkan untuk mengubahnya.
+  final bool childStepOnce;
+
   const OpeningBalanceScreen({
     super.key,
     required this.user,
     required this.members,
     required this.onDone,
+    this.childStepOnce = false,
   });
 
   @override
@@ -155,7 +163,8 @@ class _OpeningBalanceScreenState extends ConsumerState<OpeningBalanceScreen> {
       widget.members.where((m) => m.role == MemberRole.child).firstOrNull;
 
   void _nextAfterSelf() {
-    if (_child == null) {
+    if (_child == null ||
+        (widget.childStepOnce && _child!.openingFilled)) {
       widget.onDone();
     } else {
       setState(() {
