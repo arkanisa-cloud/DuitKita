@@ -125,6 +125,7 @@ class _SpotlightTourState extends ConsumerState<SpotlightTour> {
         user: widget.user,
         members: widget.members,
         onDone: widget.onDone,
+        childStepOnce: true,
       );
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureTarget());

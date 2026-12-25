@@ -50,6 +50,10 @@ class MemberModel {
     };
   }
 
+  /// Saldo awal sudah pernah diisi/diatur: map per jenis tersimpan
+  /// (termasuk semua nol) atau saldo awal lama bernilai.
+  bool get openingFilled => openingBalances.isNotEmpty || openingBalance > 0;
+
   bool get isParent => role == MemberRole.parent;
   bool get isSibling => role == MemberRole.sibling;
   bool get isChild => role == MemberRole.child;

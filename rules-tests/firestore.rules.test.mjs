@@ -86,6 +86,23 @@ beforeEach(async () => {
       familyId: FAM, role: 'sibling', memberName: 'Kakak', isUsed: false, createdBy: 'uid-papa',
       expiredAt: Timestamp.fromMillis(Date.now() - day),
     });
+    await setDoc(doc(db, `families/${FAM}/waLinks/papa`), {
+      phone: '6281100000001', familyId: FAM, revoked: false, source: 'env',
+    });
+    await setDoc(doc(db, `families/${FAM}/waLinks/kakak`), {
+      phone: '6281100000003', familyId: FAM, revoked: false, source: 'code',
+    });
+    // Keluarga kedua untuk uji isolasi bot lintas keluarga.
+    await setDoc(doc(db, 'families/keluarga2'), {
+      name: 'Keluarga Teman', createdBy: 'uid-luar', isActive: true,
+    });
+    await setDoc(doc(db, 'families/keluarga2/members/luar'), {
+      name: 'Teman', role: 'parent', color: '#1D6FB8', userId: 'uid-luar',
+      openingBalance: 0, isActive: true,
+    });
+    await setDoc(doc(db, 'families/keluarga2/waLinks/luar'), {
+      phone: '6281100000099', familyId: 'keluarga2', revoked: false, source: 'code',
+    });
   });
 });
 
@@ -351,4 +368,59 @@ test('daftar sebagai Kakak: sibling, profil Adek ikut, bootstrap undangan Papa',
     tx('member-uid-papa-asli', { createdBy: 'uid-arkan', createdByMemberId: 'kakak' })));
   await assertSucceeds(setDoc(doc(db, 'families/keluarga-asli/transactions/tx-2'),
     tx('adek', { createdBy: 'uid-arkan', createdByMemberId: 'kakak' })));
+});
+
+test('kode bot: orang tua semua dewasa, Kakak hanya dirinya, maks 1 hari', async () => {
+  const hash = 'a'.repeat(64);
+  const code = (memberId, createdBy, days = 1, extra = {}) => ({
+    memberId, familyId: FAM, codeHash: hash, createdBy, usedAt: null,
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + days * day), ...extra,
+  });
+  // Papa membuat kode untuk Papa dan Kakak boleh.
+  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/waLinkCodes/${hash}`),
+    code('papa', 'uid-papa')));
+  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/waLinkCodes/${'b'.repeat(64)}`),
+    code('kakak', 'uid-papa', 1, { codeHash: 'b'.repeat(64) })));
+  // Kakak membuat kode sendiri boleh, untuk Papa ditolak.
+  await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/waLinkCodes/${'c'.repeat(64)}`),
+    code('kakak', 'uid-kakak', 1, { codeHash: 'c'.repeat(64) })));
+  await assertFails(setDoc(doc(kakak(), `families/${FAM}/waLinkCodes/${'d'.repeat(64)}`),
+    code('papa', 'uid-kakak', 1, { codeHash: 'd'.repeat(64) })));
+  // Child tidak punya kode bot; kedaluwarsa lebih dari 1 hari ditolak;
+  // hash tidak cocok id dokumen ditolak.
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/waLinkCodes/${'e'.repeat(64)}`),
+    code('adek', 'uid-papa', 1, { codeHash: 'e'.repeat(64) })));
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/waLinkCodes/${'f'.repeat(64)}`),
+    code('papa', 'uid-papa', 3, { codeHash: 'f'.repeat(64) })));
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/waLinkCodes/${'0'.repeat(64)}`),
+    code('papa', 'uid-papa', 1, { codeHash: '1'.repeat(64) })));
+});
+
+test('waLinks: baca keluarga sendiri, cabut sesuai hak, isolasi antar-keluarga', async () => {
+  // Anggota keluarga membaca status tautan keluarganya.
+  await assertSucceeds(getDocs(collection(kakak(), `families/${FAM}/waLinks`)));
+  await assertSucceeds(getDocs(collection(papa(), `families/${FAM}/waLinkCodes`)));
+  // Keluarga B tidak bisa membaca waLinks/kode keluarga A, dan sebaliknya.
+  await assertFails(getDocs(collection(luar(), `families/${FAM}/waLinks`)));
+  await assertFails(getDoc(doc(luar(), `families/${FAM}/waLinks/papa`)));
+  await assertFails(getDocs(collection(luar(), `families/${FAM}/waLinkCodes`)));
+  await assertFails(getDocs(collection(papa(), 'families/keluarga2/waLinks')));
+  await assertFails(getDoc(doc(papa(), 'families/keluarga2/waLinks/luar')));
+  // Aplikasi tidak bisa membuat tautan sendiri (itu tugas bot).
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/waLinks/mama`), {
+    phone: '6281100000002', familyId: FAM, revoked: false,
+  }));
+  // Kakak mencabut miliknya boleh, milik Papa ditolak; Papa mencabut
+  // milik Kakak boleh. Cabut hanya mengubah revoked jadi true.
+  await assertFails(updateDoc(doc(kakak(), `families/${FAM}/waLinks/papa`),
+    { revoked: true }));
+  await assertSucceeds(updateDoc(doc(kakak(), `families/${FAM}/waLinks/kakak`),
+    { revoked: true }));
+  await assertFails(updateDoc(doc(papa(), `families/${FAM}/waLinks/papa`),
+    { phone: '6289999999999' }));
+  await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/waLinks/papa`),
+    { revoked: true }));
+  // Penanda revoked tidak bisa dihapus dari aplikasi.
+  await assertFails(deleteDoc(doc(papa(), `families/${FAM}/waLinks/papa`)));
 });
