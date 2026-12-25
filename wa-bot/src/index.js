@@ -179,6 +179,10 @@ const quietLogger = {
   fatal: (...a) => console.error(...a),
 };
 
+// Kode pairing hanya diminta sekali per proses. Memintanya di setiap
+// reconnect membuat WhatsApp membatasi nomor (rate-overlimit).
+let pairingRequested = false;
+
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const sock = makeWASocket({ auth: state, logger: quietLogger });
@@ -197,12 +201,16 @@ async function start() {
           'lalu pairing ulang.');
         return;
       }
-      console.log('Koneksi putus, menyambung ulang...');
-      start().catch((e) => console.error('gagal menyambung ulang:', e.message));
+      console.log('Koneksi putus, menyambung ulang 10 detik lagi...');
+      setTimeout(() => {
+        start().catch((e) =>
+          console.error('gagal menyambung ulang:', e.message));
+      }, 10000);
     }
   });
 
-  if (!state.creds.registered && BOT_NUMBER) {
+  if (!state.creds.registered && BOT_NUMBER && !pairingRequested) {
+    pairingRequested = true;
     // Pairing code: masukkan di WhatsApp nomor bot
     // (Perangkat tertaut > Tautkan dengan nomor telepon).
     await new Promise((r) => setTimeout(r, 3000));
@@ -211,6 +219,10 @@ async function start() {
       console.log(`Kode pairing untuk ${BOT_NUMBER}: ${code}`);
     } catch (e) {
       console.error('gagal meminta kode pairing:', e.message);
+      if (e.message.includes('rate-overlimit')) {
+        console.error('WhatsApp sedang membatasi permintaan kode. ' +
+          'Tunggu beberapa saat, lalu restart bot untuk kode baru.');
+      }
     }
   }
 
