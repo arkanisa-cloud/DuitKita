@@ -227,28 +227,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         color: DuitColors.ink,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Catatan keuangan keluarga',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 15, color: DuitColors.muted),
-                    ),
-                    const SizedBox(height: 32),
-                    const Text(
-                      'Selamat datang kembali',
-                      style: TextStyle(
-                        fontSize: 20,
-                        letterSpacing: -0.3,
-                        fontWeight: FontWeight.w700,
-                        color: DuitColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Masuk untuk melihat keuangan keluarga.',
-                      style: TextStyle(fontSize: 14, color: DuitColors.muted),
-                    ),
-                    const SizedBox(height: 27),
+                    const SizedBox(height: 44),
                     const Text(
                       'Email',
                       style: TextStyle(
@@ -358,13 +337,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             )
                           : const Text('Masuk'),
                     ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Belum punya akun?',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 15, color: DuitColors.muted),
-                    ),
-                    TextButton(
+                    const SizedBox(height: 28),
+                    OutlinedButton(
                       onPressed: () {
                         Navigator.push(
                           context,
@@ -375,12 +349,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       },
                       child: const Text('Buat keluarga baru'),
                     ),
-                    const Text(
-                      'Untuk yang pertama membuat keluarga.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: DuitColors.muted),
-                    ),
-                    TextButton(
+                    const SizedBox(height: 12),
+                    OutlinedButton(
                       onPressed: () {
                         Navigator.push(
                           context,
@@ -391,15 +361,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         );
                       },
-                      child: const Text(
-                        'Gabung dengan kode undangan',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const Text(
-                      'Untuk Papa, Mama, atau Kakak yang sudah diberi kode.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: DuitColors.muted),
+                      child: const Text('Gabung dengan kode undangan'),
                     ),
                   ],
                 ),
