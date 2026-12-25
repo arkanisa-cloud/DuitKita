@@ -18,7 +18,12 @@ if (families.empty) {
 }
 
 for (const family of families.docs) {
-  const members = await family.ref.collection('members').get();
+  const [members, transactions, categories, invites] = await Promise.all([
+    family.ref.collection('members').get(),
+    family.ref.collection('transactions').count().get(),
+    family.ref.collection('categories').count().get(),
+    family.ref.collection('invites').count().get(),
+  ]);
   const list = members.docs
     .map((d) => {
       const m = d.data();
@@ -27,4 +32,10 @@ for (const family of families.docs) {
     .join(', ');
   console.log(`FAMILY_ID=${family.id}`);
   console.log(`  anggota: ${list || '(belum ada anggota)'}`);
+  console.log(
+    `  transaksi: ${transactions.data().count}, kategori: ${categories.data().count}, undangan: ${invites.data().count}`,
+  );
 }
+
+const users = await db.collection('users').count().get();
+console.log(`Dokumen users: ${users.data().count}`);
