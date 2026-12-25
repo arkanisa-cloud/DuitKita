@@ -47,6 +47,20 @@ email untuk membuat kata sandi baru.
 
 - Papa dan Mama bisa mencatat dan mengubah untuk semua anggota.
 - Kakak hanya bisa mencatat untuk dirinya dan Adek.
-- Kode undangan anggota baru hanya bisa dibuat Papa/Mama di tab
-  **Keluarga**, berlaku 3 hari dan hanya sekali pakai. Jangan
-  sebarkan kode itu ke orang di luar keluarga.
+- Kode undangan anggota baru dibuat di tab **Keluarga**, berlaku
+  3 hari dan hanya sekali pakai. Jangan sebarkan kode itu ke orang
+  di luar keluarga.
+
+## Membuat keluarga dan bergabung
+
+Yang pertama membuka aplikasi memilih **Buat keluarga baru**, lalu
+memilih profilnya sendiri: Papa, Mama, atau Kakak. Pembuat keluarga
+tidak otomatis jadi orang tua, jadi Kakak yang membuat keluarga tetap
+Kakak. Profil Adek bisa sekalian ditambahkan, tanpa akun.
+
+Setelah keluarga jadi, buka tab **Keluarga**, ketuk **Kode undangan**,
+pilih kode itu untuk siapa (Papa, Mama, atau Kakak), lalu berikan
+kodenya ke orang itu. Yang menerima kode memilih **Gabung dengan kode
+undangan** di halaman masuk, daftar akun, lalu memasukkan kodenya.
+Profilnya mengikuti kode, jadi kode untuk Papa tidak bisa dipakai
+menjadi Kakak.

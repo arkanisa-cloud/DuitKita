@@ -35,16 +35,41 @@ class MembersScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String familyId,
-    String uid,
-  ) async {
+    String uid, {
+    required bool parentOnly,
+  }) async {
+    // Kode menentukan profil tujuan: Papa/Mama orang tua, Kakak sibling.
+    final profiles = parentOnly
+        ? const ['Papa', 'Mama']
+        : const ['Papa', 'Mama', 'Kakak'];
+    final profile = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Kode ini untuk siapa?'),
+        children: [
+          for (final name in profiles)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, name),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  name == 'Kakak'
+                      ? 'Kakak — hanya mencatat untuk dirinya dan Adek'
+                      : '$name — orang tua, bisa mencatat untuk semua',
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (profile == null || !context.mounted) return;
     try {
-      // Kita asumsikan default mengundang Sibling untuk simplicity app saat ini
-      // Di versi lebih mature bisa diberikan pop-up pemilihan Role.
       final inviteService = ref.read(inviteServiceProvider);
-
       final invite = await inviteService.createInvite(
         familyId: familyId,
-        role: MemberRole.sibling,
+        role: profile == 'Kakak' ? MemberRole.sibling : MemberRole.parent,
+        memberName: profile,
         createdBy: uid,
       );
 
@@ -59,7 +84,7 @@ class MembersScreen extends ConsumerWidget {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Kode undangan'),
+          title: Text('Kode undangan untuk $profile'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -367,6 +392,7 @@ class MembersScreen extends ConsumerWidget {
     final transactions = ref.watch(transactionsProvider).value ?? [];
     final userDoc = ref.watch(currentUserDocProvider).value;
     final isParent = userDoc?.role == UserRole.parent;
+    final family = ref.watch(familyProvider).value;
 
     return SafeArea(
       child: membersAsync.when(
@@ -380,6 +406,13 @@ class MembersScreen extends ConsumerWidget {
         ),
         data: (members) {
           final total = familyBalance(members, transactions);
+          // Bootstrap: Kakak pembuat keluarga boleh mengundang orang
+          // tua sampai orang tua pertama bergabung. Setelah itu hanya
+          // orang tua yang membuat kode.
+          final hasParent = members.any((m) => m.role == MemberRole.parent);
+          final isBootstrapCreator =
+              !isParent && !hasParent && family?.createdBy == userDoc?.uid;
+          final canInvite = isParent || isBootstrapCreator;
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
             children: [
@@ -576,15 +609,18 @@ class MembersScreen extends ConsumerWidget {
                     _MenuRow(
                       icon: DuitIconKind.mail,
                       title: 'Kode undangan',
-                      subtitle: isParent
-                          ? 'Buat kode untuk anggota baru'
-                          : 'Hanya orang tua yang bisa melihat',
-                      onTap: isParent && userDoc != null
+                      subtitle: canInvite
+                          ? isBootstrapCreator
+                              ? 'Buat kode untuk Papa dan Mama'
+                              : 'Buat kode untuk anggota baru'
+                          : 'Hanya orang tua yang bisa membuat',
+                      onTap: canInvite && userDoc != null
                           ? () => _generateInvite(
                               context,
                               ref,
                               userDoc.familyId!,
                               userDoc.uid,
+                              parentOnly: isBootstrapCreator,
                             )
                           : null,
                     ),

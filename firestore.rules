@@ -94,6 +94,13 @@ service cloud.firestore {
         && existsAfter(memberPath(familyId, memberId))
         && getAfter(memberPath(familyId, memberId)).data.get('userId', null) == uid
         && getAfter(memberPath(familyId, memberId)).data.get('role', null) == role
+        && (get(invitePath(familyId,
+              getAfter(memberPath(familyId, memberId)).data.inviteCode))
+              .data.get('memberName', '') == ''
+            || getAfter(memberPath(familyId, memberId)).data.get('name', null)
+               == get(invitePath(familyId,
+                    getAfter(memberPath(familyId, memberId)).data.inviteCode))
+                    .data.memberName)
         && 'inviteCode' in getAfter(memberPath(familyId, memberId)).data
         && inviteValidBefore(
              familyId,
@@ -104,16 +111,31 @@ service cloud.firestore {
              getAfter(memberPath(familyId, memberId)).data.inviteCode);
     }
 
-    // Bukti buat keluarga baru dalam batch yang sama (daftar orang tua).
-    function registerProof(uid, familyId, memberId) {
+    // Bukti buat keluarga baru dalam batch yang sama. Pembuat memilih
+    // profilnya: Papa/Mama (parent) atau Kakak (sibling).
+    function registerProof(uid, familyId, memberId, role) {
       return familyId is string && memberId is string
+        && role in ['parent', 'sibling']
         && !exists(/databases/$(database)/documents/families/$(familyId))
         && existsAfter(/databases/$(database)/documents/families/$(familyId))
         && getAfter(/databases/$(database)/documents/families/$(familyId))
              .data.get('createdBy', null) == uid
+        && getAfter(/databases/$(database)/documents/families/$(familyId))
+             .data.get('needsParent', false) == (role == 'sibling')
         && existsAfter(memberPath(familyId, memberId))
         && getAfter(memberPath(familyId, memberId)).data.get('userId', null) == uid
-        && getAfter(memberPath(familyId, memberId)).data.get('role', null) == 'parent';
+        && getAfter(memberPath(familyId, memberId)).data.get('role', null) == role;
+    }
+
+    // Bootstrap: Kakak pembuat keluarga boleh mengundang orang tua
+    // hanya selama belum ada orang tua (needsParent). Begitu orang
+    // tua pertama gabung, hak ini tertutup.
+    function isBootstrapCreator(familyId) {
+      return isMemberOf(familyId)
+        && get(/databases/$(database)/documents/families/$(familyId))
+             .data.get('createdBy', null) == request.auth.uid
+        && get(/databases/$(database)/documents/families/$(familyId))
+             .data.get('needsParent', false) == true;
     }
 
     function userDocAfterMatches(uid, familyId, memberId, role) {
@@ -129,10 +151,10 @@ service cloud.firestore {
       allow list: if false;
       allow create: if signedIn() && request.auth.uid == uid && (
         noFamilyFields(request.resource.data)
-        || (request.resource.data.get('role', null) == 'parent'
-            && registerProof(uid,
+        || (registerProof(uid,
                  request.resource.data.get('familyId', null),
-                 request.resource.data.get('memberId', null)))
+                 request.resource.data.get('memberId', null),
+                 request.resource.data.get('role', null)))
         || (iHaveNoFamily()
             && joinProof(uid,
                  request.resource.data.get('familyId', null),
@@ -162,12 +184,28 @@ service cloud.firestore {
       allow create: if iHaveNoFamily()
         && request.resource.data.get('createdBy', null) == request.auth.uid
         && existsAfter(userDocPath(request.auth.uid))
+        && getAfter(userDocPath(request.auth.uid)).data.get('role', null)
+             in ['parent', 'sibling']
         && userDocAfterMatches(request.auth.uid, familyId,
              getAfter(userDocPath(request.auth.uid)).data.get('memberId', null),
-             'parent');
-      allow update: if isParentOf(familyId)
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['name']);
+             getAfter(userDocPath(request.auth.uid)).data.get('role', null))
+        && registerProof(request.auth.uid, familyId,
+             getAfter(userDocPath(request.auth.uid)).data.get('memberId', null),
+             getAfter(userDocPath(request.auth.uid)).data.get('role', null));
+      allow update: if (isParentOf(familyId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name']))
+        // Orang tua pertama yang gabung menutup masa bootstrap.
+        || (iHaveNoFamily()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['needsParent'])
+          && request.resource.data.get('needsParent', true) == false
+          && existsAfter(userDocPath(request.auth.uid))
+          && getAfter(userDocPath(request.auth.uid)).data
+               .get('familyId', null) == familyId
+          && joinProof(request.auth.uid, familyId,
+               getAfter(userDocPath(request.auth.uid)).data
+                 .get('memberId', null), 'parent'));
       allow delete: if false;
 
       // ─── members/{memberId} ───────────────────
@@ -193,12 +231,23 @@ service cloud.firestore {
                 && inviteConsumedAfter(familyId, request.resource.data.inviteCode)
                 && userDocAfterMatches(request.auth.uid, familyId, memberId,
                      request.resource.data.role))
-            // Daftar + buat keluarga dalam batch yang sama.
-            || (request.resource.data.get('role', null) == 'parent'
-                && request.resource.data.get('userId', null) == request.auth.uid
-                && registerProof(request.auth.uid, familyId, memberId)
+            // Daftar + buat keluarga dalam batch yang sama: profil
+            // pembuat sendiri (parent/sibling sesuai pilihan).
+            || (request.resource.data.get('userId', null) == request.auth.uid
+                && existsAfter(userDocPath(request.auth.uid))
+                && registerProof(request.auth.uid, familyId, memberId,
+                     request.resource.data.get('role', null))
                 && userDocAfterMatches(request.auth.uid, familyId, memberId,
-                     'parent'))
+                     request.resource.data.get('role', null)))
+            // Profil Adek tanpa akun dalam batch pembuatan keluarga.
+            || (request.resource.data.get('role', null) == 'child'
+                && request.resource.data.get('userId', null) == null
+                && existsAfter(userDocPath(request.auth.uid))
+                && registerProof(request.auth.uid, familyId,
+                     getAfter(userDocPath(request.auth.uid)).data
+                       .get('memberId', null),
+                     getAfter(userDocPath(request.auth.uid)).data
+                       .get('role', null)))
           );
 
         // Orang tua mengubah nama/warna/saldo awal/arsip; peran dan
@@ -278,13 +327,21 @@ service cloud.firestore {
         // Daftar kode hanya untuk orang tua keluarga ini. Calon yang
         // belum punya keluarga hanya bisa mengambil kode persis yang
         // ia ketik, tidak bisa mendaftar/menebak dari daftar.
-        allow list: if isParentOf(familyId);
-        allow get: if isParentOf(familyId) || iHaveNoFamily();
+        allow list: if isParentOf(familyId) || isBootstrapCreator(familyId);
+        allow get: if isParentOf(familyId) || isBootstrapCreator(familyId)
+          || iHaveNoFamily();
 
-        allow create: if isParentOf(familyId)
+        allow create: if (isParentOf(familyId)
+            || (isBootstrapCreator(familyId)
+                && request.resource.data.get('role', null) == 'parent'))
           && code.size() >= 8
           && request.resource.data.get('familyId', null) == familyId
           && request.resource.data.get('role', null) in ['parent', 'sibling']
+          && ((request.resource.data.get('role', null) == 'parent'
+                && request.resource.data.get('memberName', null)
+                     in ['Papa', 'Mama'])
+              || (request.resource.data.get('role', null) == 'sibling'
+                && request.resource.data.get('memberName', null) == 'Kakak'))
           && request.resource.data.get('isUsed', true) == false
           && request.resource.data.get('createdBy', null) == request.auth.uid
           && request.resource.data.get('expiredAt', request.time) is timestamp
@@ -304,7 +361,7 @@ service cloud.firestore {
           && getAfter(userDocPath(request.auth.uid)).data
                .get('familyId', null) == familyId;
 
-        allow delete: if isParentOf(familyId);
+        allow delete: if isParentOf(familyId) || isBootstrapCreator(familyId);
       }
     }
   }

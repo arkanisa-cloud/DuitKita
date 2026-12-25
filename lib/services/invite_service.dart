@@ -54,6 +54,7 @@ class InviteService {
   Future<InviteModel> createInvite({
     required String familyId,
     required MemberRole role,
+    required String memberName,
     required String createdBy,
     Duration expireIn = const Duration(days: 3),
   }) async {
@@ -64,6 +65,7 @@ class InviteService {
         code: code,
         familyId: familyId,
         role: role,
+        memberName: memberName,
         expiredAt: expiredAt,
         createdBy: createdBy,
       );

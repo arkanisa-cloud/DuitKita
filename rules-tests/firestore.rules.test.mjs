@@ -1,0 +1,306 @@
+// Test Firestore Rules DuitKita di emulator (bukan data asli).
+// Jalankan: npm test  (di folder ini; butuh Java untuk emulator)
+import { test, before, after, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} from '@firebase/rules-unit-testing';
+import {
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs,
+  writeBatch, runTransaction, Timestamp, serverTimestamp,
+} from 'firebase/firestore';
+
+let env;
+const FAM = 'keluarga1';
+const day = 24 * 60 * 60 * 1000;
+
+const papa = () => env.authenticatedContext('uid-papa', { email: 'papa@test.id' }).firestore();
+const kakak = () => env.authenticatedContext('uid-kakak', { email: 'kakak@test.id' }).firestore();
+const luar = () => env.authenticatedContext('uid-luar', { email: 'luar@test.id' }).firestore();
+const tamu = () => env.unauthenticatedContext().firestore();
+
+function tx(forMemberId, extra = {}) {
+  return {
+    title: 'Belanja dapur', amount: 50000, type: 'expense',
+    categoryId: 'sys-belanja', forMemberId, fromMemberId: null,
+    toMemberId: null, createdBy: 'uid-papa', createdByMemberId: 'papa',
+    date: Timestamp.now(), note: '', wallet: 'Tunai',
+    createdAt: serverTimestamp(), ...extra,
+  };
+}
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-duitkita',
+    firestore: { rules: readFileSync('../firestore.rules', 'utf8') },
+  });
+});
+after(async () => { await env.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/uid-papa'), {
+      name: 'Papa', email: 'papa@test.id', familyId: FAM, role: 'parent', memberId: 'papa',
+    });
+    await setDoc(doc(db, 'users/uid-kakak'), {
+      name: 'Kakak', email: 'kakak@test.id', familyId: FAM, role: 'sibling', memberId: 'kakak',
+    });
+    await setDoc(doc(db, 'users/uid-luar'), {
+      name: 'Luar', email: 'luar@test.id', familyId: 'keluarga2', role: 'parent', memberId: 'luar',
+    });
+    await setDoc(doc(db, `families/${FAM}`), {
+      name: 'Keluarga Uji', createdBy: 'uid-papa', isActive: true,
+    });
+    for (const [id, name, role, userId] of [
+      ['papa', 'Papa', 'parent', 'uid-papa'],
+      ['mama', 'Mama', 'parent', 'uid-mama'],
+      ['kakak', 'Kakak', 'sibling', 'uid-kakak'],
+      ['adek', 'Adek', 'child', null],
+    ]) {
+      await setDoc(doc(db, `families/${FAM}/members/${id}`), {
+        name, role, color: '#1D6FB8', userId, openingBalance: 0, isActive: true,
+      });
+    }
+    await setDoc(doc(db, `families/${FAM}/transactions/tx-papa`), tx('papa'));
+    await setDoc(doc(db, `families/${FAM}/transactions/tx-kakak`),
+      tx('kakak', { createdBy: 'uid-kakak', createdByMemberId: 'kakak' }));
+    await setDoc(doc(db, `families/${FAM}/transactions/tx-adek`), tx('adek'));
+    await setDoc(doc(db, `families/${FAM}/transactions/tx-transfer`), tx('kakak', {
+      title: 'Transfer', type: 'transfer', categoryId: '',
+      fromMemberId: 'kakak', toMemberId: 'papa', createdBy: 'uid-kakak',
+    }));
+    await setDoc(doc(db, `families/${FAM}/categories/sys-belanja`), {
+      name: 'Belanja dapur', type: 'expense', icon: 'cart', color: '#607D8B',
+      isSystem: true, isArchived: false,
+    });
+    await setDoc(doc(db, `families/${FAM}/invites/ABCD1234`), {
+      familyId: FAM, role: 'sibling', memberName: 'Kakak', isUsed: false, createdBy: 'uid-papa',
+      expiredAt: Timestamp.fromMillis(Date.now() + 2 * day),
+    });
+    await setDoc(doc(db, `families/${FAM}/invites/KEDALUAR`), {
+      familyId: FAM, role: 'sibling', memberName: 'Kakak', isUsed: false, createdBy: 'uid-papa',
+      expiredAt: Timestamp.fromMillis(Date.now() - day),
+    });
+  });
+});
+
+test('orang luar dan tamu tidak bisa membaca data keluarga', async () => {
+  await assertFails(getDoc(doc(luar(), `families/${FAM}`)));
+  await assertFails(getDocs(collection(luar(), `families/${FAM}/members`)));
+  await assertFails(getDocs(collection(luar(), `families/${FAM}/transactions`)));
+  await assertFails(getDocs(collection(luar(), `families/${FAM}/categories`)));
+  await assertFails(getDocs(collection(tamu(), `families/${FAM}/transactions`)));
+  await assertFails(setDoc(doc(luar(), `families/${FAM}/transactions/tx-baru`), tx('papa')));
+});
+
+test('Kakak melihat semua, tapi hanya mengubah miliknya dan Adek', async () => {
+  const db = kakak();
+  await assertSucceeds(getDocs(collection(db, `families/${FAM}/transactions`)));
+  await assertFails(updateDoc(doc(db, `families/${FAM}/transactions/tx-papa`), { amount: 1 }));
+  await assertFails(deleteDoc(doc(db, `families/${FAM}/transactions/tx-papa`)));
+  await assertSucceeds(updateDoc(doc(db, `families/${FAM}/transactions/tx-kakak`), { amount: 60000 }));
+  await assertSucceeds(updateDoc(doc(db, `families/${FAM}/transactions/tx-adek`), { amount: 70000 }));
+  // Memindahkan transaksi sendiri jadi milik Papa juga ditolak.
+  await assertFails(updateDoc(doc(db, `families/${FAM}/transactions/tx-kakak`), { forMemberId: 'papa' }));
+  // Mencatat untuk Papa ditolak, untuk Adek boleh.
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-1`),
+    tx('papa', { createdBy: 'uid-kakak' })));
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/transactions/tx-2`),
+    tx('adek', { createdBy: 'uid-kakak', createdByMemberId: 'kakak' })));
+});
+
+test('transfer Kakak hanya antara dirinya dan Adek', async () => {
+  const db = kakak();
+  const transfer = (from, to) => tx(from, {
+    title: 'Transfer', type: 'transfer', categoryId: '',
+    fromMemberId: from, toMemberId: to, createdBy: 'uid-kakak',
+  });
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tr-1`), transfer('kakak', 'papa')));
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tr-2`), transfer('papa', 'adek')));
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/transactions/tr-3`), transfer('kakak', 'adek')));
+  await assertFails(deleteDoc(doc(db, `families/${FAM}/transactions/tx-transfer`)));
+});
+
+test('Papa bisa mengubah semua transaksi; nominal tidak sah ditolak', async () => {
+  const db = papa();
+  await assertSucceeds(updateDoc(doc(db, `families/${FAM}/transactions/tx-kakak`), { amount: 1 }));
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-nol`), tx('papa', { amount: 0 })));
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-neg`), tx('papa', { amount: -5000 })));
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-des`), tx('papa', { amount: 5000.5 })));
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-aneh`), tx('papa', { type: 'lainnya' })));
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-hantu`), tx('tidak-ada')));
+});
+
+test('dokumen users tidak bisa dipakai naik peran atau pindah keluarga', async () => {
+  const db = kakak();
+  await assertFails(updateDoc(doc(db, 'users/uid-kakak'), { role: 'parent' }));
+  await assertFails(updateDoc(doc(db, 'users/uid-kakak'), { familyId: 'keluarga2' }));
+  await assertFails(updateDoc(doc(db, 'users/uid-kakak'), { memberId: 'papa' }));
+  await assertSucceeds(updateDoc(doc(db, 'users/uid-kakak'), { name: 'Kakak Baru' }));
+  await assertFails(getDoc(doc(db, 'users/uid-papa')));
+  await assertFails(getDocs(collection(db, 'users')));
+});
+
+test('anggota dan kategori: orang tua kelola anggota, Kakak kelola kategori', async () => {
+  await assertFails(setDoc(doc(kakak(), `families/${FAM}/members/baru`), {
+    name: 'Baru', role: 'child', color: '#9C5E10', openingBalance: 0, isActive: true,
+  }));
+  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/members/baru`), {
+    name: 'Baru', role: 'child', color: '#9C5E10', openingBalance: 0, isActive: true,
+  }));
+  // Orang tua pun tidak bisa mengaitkan profil ke akun sembarangan.
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/members/siluman`), {
+    name: 'Siluman', role: 'parent', color: '#1D6FB8', userId: 'uid-luar',
+    openingBalance: 0, isActive: true,
+  }));
+  await assertFails(updateDoc(doc(papa(), `families/${FAM}/members/kakak`), { role: 'parent' }));
+  await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/adek`), { openingBalance: 20000 }));
+  await assertFails(deleteDoc(doc(papa(), `families/${FAM}/members/adek`)));
+  await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/categories/hobi`), {
+    name: 'Hobi', type: 'expense', icon: 'star', color: '#607D8B',
+    isSystem: false, isArchived: false,
+  }));
+});
+
+test('undangan tidak bisa didaftar; hanya orang tua membuat, maks 3 hari', async () => {
+  await assertFails(getDocs(collection(kakak(), `families/${FAM}/invites`)));
+  await assertFails(getDoc(doc(kakak(), `families/${FAM}/invites/ABCD1234`)));
+  await assertFails(getDocs(collection(luar(), `families/${FAM}/invites`)));
+  await assertSucceeds(getDocs(collection(papa(), `families/${FAM}/invites`)));
+  const invite = (days) => ({
+    familyId: FAM, role: 'sibling', memberName: 'Kakak', isUsed: false, createdBy: 'uid-papa',
+    expiredAt: Timestamp.fromMillis(Date.now() + days * day),
+  });
+  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/invites/BARU1234`), invite(3)));
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/invites/LAMA1234`), invite(30)));
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/invites/PENDEK`), invite(1)));
+  await assertFails(setDoc(doc(kakak(), `families/${FAM}/invites/KAKAK123`), invite(1)));
+});
+
+async function buatAkunMenunggu(uid, email) {
+  const db = env.authenticatedContext(uid, { email }).firestore();
+  await assertSucceeds(setDoc(doc(db, `users/${uid}`), { name: 'Calon', email }));
+  return db;
+}
+
+function gabung(db, uid, code, role = 'sibling', name = 'Kakak', fam = FAM) {
+  return runTransaction(db, async (t) => {
+    const inviteRef = doc(db, `families/${fam}/invites/${code}`);
+    const snap = await t.get(inviteRef);
+    if (!snap.exists()) throw new Error('undangan tidak ada');
+    t.update(inviteRef, { isUsed: true });
+    if (role === 'parent') t.update(doc(db, `families/${fam}`), { needsParent: false });
+    t.set(doc(db, `families/${fam}/members/member-${uid}`), {
+      name, role, color: '#2E7D5B', userId: uid,
+      inviteCode: code, openingBalance: 0, isActive: true,
+    });
+    t.set(doc(db, `users/${uid}`),
+      { familyId: fam, memberId: `member-${uid}`, role }, { merge: true });
+  });
+}
+
+test('gabung dengan undangan sah berhasil dan hanya sekali pakai', async () => {
+  const db = await buatAkunMenunggu('uid-calon', 'calon@test.id');
+  // Calon anggota bisa mengambil kode persis yang ia ketik, bukan daftarnya.
+  await assertSucceeds(getDoc(doc(db, `families/${FAM}/invites/ABCD1234`)));
+  await assertFails(getDocs(collection(db, `families/${FAM}/invites`)));
+  await assertSucceeds(gabung(db, 'uid-calon', 'ABCD1234'));
+  await assertSucceeds(getDocs(collection(db, `families/${FAM}/transactions`)));
+
+  const db2 = await buatAkunMenunggu('uid-calon2', 'calon2@test.id');
+  await assertFails(gabung(db2, 'uid-calon2', 'ABCD1234'));
+});
+
+test('gabung tanpa undangan sah, kedaluwarsa, atau peran dinaikkan ditolak', async () => {
+  const db = await buatAkunMenunggu('uid-penyusup', 'penyusup@test.id');
+  await assertFails(gabung(db, 'uid-penyusup', 'TIDAKADA'));
+  await assertFails(gabung(db, 'uid-penyusup', 'KEDALUAR'));
+  // Undangan sibling tidak bisa dipakai jadi orang tua.
+  await assertFails(gabung(db, 'uid-penyusup', 'ABCD1234', 'parent'));
+  // Membuat anggota langsung tanpa undangan juga ditolak.
+  await assertFails(setDoc(doc(db, `families/${FAM}/members/penyusup`), {
+    name: 'Penyusup', role: 'parent', color: '#1D6FB8', userId: 'uid-penyusup',
+    openingBalance: 0, isActive: true,
+  }));
+});
+
+test('daftar dan buat keluarga dalam satu batch berhasil', async () => {
+  const db = env.authenticatedContext('uid-baru', { email: 'baru@test.id' }).firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'families/keluarga-baru'), {
+    name: 'Keluarga', createdBy: 'uid-baru', needsParent: false, isActive: true,
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'families/keluarga-baru/members/member-baru'), {
+    name: 'Baru', role: 'parent', color: '#1D6FB8', userId: 'uid-baru',
+    openingBalance: 0, isActive: true, createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'users/uid-baru'), {
+    name: 'Baru', email: 'baru@test.id', familyId: 'keluarga-baru',
+    role: 'parent', memberId: 'member-baru', createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('mengaku keluarga orang lain saat daftar ditolak', async () => {
+  const db = env.authenticatedContext('uid-ngaku', { email: 'ngaku@test.id' }).firestore();
+  await assertFails(setDoc(doc(db, 'users/uid-ngaku'), {
+    name: 'Ngaku', email: 'ngaku@test.id', familyId: FAM,
+    role: 'parent', memberId: 'papa',
+  }));
+});
+
+test('daftar sebagai Kakak: sibling, profil Adek ikut, bootstrap undangan Papa', async () => {
+  const db = env.authenticatedContext('uid-arkan', { email: 'arkan@test.id' }).firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'families/keluarga-asli'), {
+    name: 'Keluarga', createdBy: 'uid-arkan', needsParent: true, isActive: true,
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'families/keluarga-asli/members/kakak'), {
+    name: 'Kakak', role: 'sibling', color: '#2E7D5B', userId: 'uid-arkan',
+    openingBalance: 0, isActive: true, createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'families/keluarga-asli/members/adek'), {
+    name: 'Adek', role: 'child', color: '#9C5E10', userId: null,
+    openingBalance: 0, isActive: true, createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'users/uid-arkan'), {
+    name: 'Kakak', email: 'arkan@test.id', familyId: 'keluarga-asli',
+    role: 'sibling', memberId: 'kakak', createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+
+  // Kakak pembuat hanya boleh mengundang orang tua, bukan Kakak lain.
+  const invite = (role, memberName) => ({
+    familyId: 'keluarga-asli', role, memberName, isUsed: false,
+    createdBy: 'uid-arkan',
+    expiredAt: Timestamp.fromMillis(Date.now() + 2 * day),
+  });
+  await assertSucceeds(setDoc(doc(db, 'families/keluarga-asli/invites/PAPA1234'),
+    invite('parent', 'Papa')));
+  await assertFails(setDoc(doc(db, 'families/keluarga-asli/invites/KAKAK999'),
+    invite('sibling', 'Kakak')));
+  // Profil tujuan tidak bisa ditukar: kode Papa bukan untuk Mama/Kakak.
+  await assertFails(setDoc(doc(db, 'families/keluarga-asli/invites/SALAH123'),
+    invite('parent', 'Kakak')));
+
+  // Papa gabung dengan nama profil dari undangan; nama lain ditolak.
+  const dbSalah = await buatAkunMenunggu('uid-salah', 'salah@test.id');
+  await assertFails(gabung(dbSalah, 'uid-salah', 'PAPA1234', 'parent', 'Mama', 'keluarga-asli'));
+  const dbPapa = await buatAkunMenunggu('uid-papa-asli', 'papa-asli@test.id');
+  await assertSucceeds(gabung(dbPapa, 'uid-papa-asli', 'PAPA1234', 'parent', 'Papa', 'keluarga-asli'));
+
+  // Bootstrap tertutup: Kakak tidak lagi bisa membuat undangan.
+  await assertFails(setDoc(doc(db, 'families/keluarga-asli/invites/MAMA1234'),
+    invite('parent', 'Mama')));
+  // Dan Kakak tetap tidak bisa mencatat untuk Papa.
+  await assertFails(setDoc(doc(db, 'families/keluarga-asli/transactions/tx-1'),
+    tx('member-uid-papa-asli', { createdBy: 'uid-arkan', createdByMemberId: 'kakak' })));
+  await assertSucceeds(setDoc(doc(db, 'families/keluarga-asli/transactions/tx-2'),
+    tx('adek', { createdBy: 'uid-arkan', createdByMemberId: 'kakak' })));
+});

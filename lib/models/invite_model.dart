@@ -5,7 +5,8 @@ import '../core/enums.dart';
 class InviteModel {
   final String code; // Document ID = code
   final String familyId;
-  final MemberRole role; // 'parent' | 'sibling' | 'child'
+  final MemberRole role; // 'parent' | 'sibling'
+  final String memberName; // profil tujuan: Papa | Mama | Kakak
   final DateTime expiredAt;
   final bool isUsed;
   final String createdBy;
@@ -14,6 +15,7 @@ class InviteModel {
     required this.code,
     required this.familyId,
     required this.role,
+    this.memberName = '',
     required this.expiredAt,
     this.isUsed = false,
     required this.createdBy,
@@ -31,6 +33,7 @@ class InviteModel {
         (e) => e.name == data['role'],
         orElse: () => MemberRole.sibling, // Default fallback
       ),
+      memberName: data['memberName'] as String? ?? '',
       expiredAt: (data['expiredAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       isUsed: data['isUsed'] as bool? ?? false,
       createdBy: data['createdBy'] as String? ?? '',
@@ -41,6 +44,7 @@ class InviteModel {
     return {
       'familyId': familyId,
       'role': role.name,
+      'memberName': memberName,
       'expiredAt': Timestamp.fromDate(expiredAt),
       'isUsed': isUsed,
       'createdBy': createdBy,

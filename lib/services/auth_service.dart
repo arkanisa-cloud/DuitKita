@@ -37,12 +37,16 @@ class AuthService {
   /// Stream perubahan auth state (login/logout).
   Stream<User?> authStateChanges() => _auth.authStateChanges();
 
-  // ─── Register (Parent pertama) ───────────────────
+  // ─── Register + buat keluarga ────────────────────
   /// Register user baru + buat family + member + user doc (atomic).
+  /// Pembuat memilih profilnya sendiri: Papa/Mama (parent) atau
+  /// Kakak (sibling). Pembuat TIDAK otomatis jadi orang tua.
   Future<UserCredential> register({
     required String name,
     required String email,
     required String password,
+    required MemberRole role,
+    bool addAdek = true,
   }) async {
     UserCredential credential;
 
@@ -66,21 +70,28 @@ class AuthService {
       // 2a. Buat family doc (autoId)
       final familyRef = _firestore.collection(FirestorePaths.families).doc();
       batch.set(familyRef, {
-        'name': '$name\'s Family',
+        'name': 'Keluarga',
         'createdBy': uid,
+        // Kakak yang membuat keluarga tetap sibling; ia hanya boleh
+        // mengundang orang tua sampai orang tua pertama bergabung.
+        'needsParent': role == MemberRole.sibling,
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
 
-      // 2b. Buat member doc (parent)
+      // 2b. Buat member doc sesuai profil pilihan pembuat
       final memberId = _uuid.v4();
       final memberRef = familyRef
           .collection(FirestorePaths.members)
           .doc(memberId);
       batch.set(memberRef, {
         'name': name,
-        'role': MemberRole.parent.name, // Enum name
-        'color': DefaultColors.parent,
+        'role': role.name,
+        'color': name.trim().toLowerCase() == 'mama'
+            ? DefaultColors.mama
+            : role == MemberRole.parent
+            ? DefaultColors.parent
+            : DefaultColors.sibling,
         'userId': uid,
         'openingBalance': 0,
         'isActive': true,
@@ -93,10 +104,26 @@ class AuthService {
         'name': name,
         'email': email,
         'familyId': familyRef.id,
-        'role': UserRole.parent.name, // Enum name
+        'role': (role == MemberRole.parent
+                ? UserRole.parent
+                : UserRole.sibling)
+            .name,
         'memberId': memberId,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
+
+      // 2d. Profil Adek tanpa akun, bila diminta.
+      if (addAdek) {
+        batch.set(familyRef.collection(FirestorePaths.members).doc(_uuid.v4()), {
+          'name': 'Adek',
+          'role': MemberRole.child.name,
+          'color': DefaultColors.child,
+          'userId': null,
+          'openingBalance': 0,
+          'isActive': true,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       await batch.commit();
 
@@ -124,6 +151,42 @@ class AuthService {
       );
     }
 
+    return credential;
+  }
+
+  // ─── Register untuk gabung via kode ──────────────
+  /// Buat akun saja, tanpa keluarga. AuthGate lalu mengarahkan ke
+  /// layar kode undangan; peran ditentukan undangan, bukan pendaftar.
+  Future<UserCredential> registerJoiner({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    UserCredential credential;
+    try {
+      credential = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(mapAuthCodeToMessage(e.code));
+    } catch (e) {
+      throw AuthException('Gagal membuat akun: $e');
+    }
+    try {
+      await _firestore.collection(FirestorePaths.users).doc(credential.user!.uid).set({
+        'name': name,
+        'email': email,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      try {
+        await credential.user!.delete();
+      } catch (rollbackError) {
+        developer.log('Rollback akun gagal: $rollbackError', name: 'DuitKita');
+      }
+      throw const AuthException('Gagal membuat akun. Silakan coba lagi.');
+    }
     return credential;
   }
 

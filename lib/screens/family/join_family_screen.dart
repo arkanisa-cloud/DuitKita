@@ -137,8 +137,8 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Kode ini dibuat oleh Papa atau Mama dari menu '
-                      'Keluarga di aplikasi mereka.',
+                      'Kode ini dibuat dari menu Keluarga. Kode itu '
+                      'menentukan profilmu: Papa, Mama, atau Kakak.',
                       style: TextStyle(fontSize: 15, color: DuitColors.muted),
                     ),
                     const SizedBox(height: 24),
@@ -162,7 +162,7 @@ class _JoinFamilyScreenState extends ConsumerState<JoinFamilyScreen> {
                           return 'Kode undangan tidak boleh kosong';
                         }
                         if (!value.contains(':')) {
-                          return 'Kode belum lengkap. Salin seluruh kode dari Papa atau Mama.';
+                          return 'Kode belum lengkap. Salin seluruh kodenya.';
                         }
                         return null;
                       },
