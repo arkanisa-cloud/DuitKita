@@ -1,0 +1,15 @@
+services:
+  wa-bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      AUTH_DIR: /app/auth
+      GOOGLE_APPLICATION_CREDENTIALS: /app/service-account.json
+    volumes:
+      - wa-auth:/app/auth
+      - ./service-account.json:/app/service-account.json:ro
+    # Tanpa ports: bot hanya koneksi keluar ke WhatsApp dan Firestore.
+
+volumes:
+  wa-auth:

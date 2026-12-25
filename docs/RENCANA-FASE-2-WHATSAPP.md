@@ -1,52 +1,60 @@
-# Rencana Fase 2 — Catat lewat WhatsApp (belum dibangun)
+# Fase 2 — Catat lewat WhatsApp
 
-Disusun 24 Desember 2026 (paket Malam 8). Dokumen ini rencana untuk
-dibahas bersama Arkan; tidak ada yang dibangun, tidak ada nomor atau
-gateway yang dipakai, dan tidak ada biaya yang dikeluarkan.
+Disusun 24 Desember 2026 (paket Malam 8) sebagai rencana. Keputusan
+diambil Arkan 25 Desember 2026: **Baileys di VPS Arkan sendiri**,
+bukan WhatsApp Cloud API resmi dan bukan gateway pihak ketiga
+(termasuk gateway milik Papa, yang API-nya belum diketahui dan datanya
+akan melewati akun orang lain). Alasan: gratis, cepat, skala keluarga,
+dan datanya tetap di server sendiri; risikonya nomor bot bisa
+dibatasi/diblokir WhatsApp, jadi wajib nomor khusus yang rela
+dikorbankan.
 
-## Tujuan
+## Status: fondasi dibangun 25 Desember 2026
 
-Papa/Mama cukup mengirim pesan WhatsApp seperti
-"belanja dapur 50rb" atau "gaji masuk 8,5jt" dan transaksi tercatat
-di DuitKita, dengan konfirmasi balasan. Aplikasi tetap sumber
-kebenaran; WhatsApp hanya pintu masuk tambahan.
+Kode ada di folder `wa-bot/` (branch `dev-nuri`, belum merge `main`,
+belum deploy ke mana pun):
 
-## Pilihan jalur (perlu keputusan Arkan)
+- Satu layanan Node ESM kecil: Baileys + parser + tulis Firestore.
+  Tanpa framework web, tanpa port publik.
+- Parser murni (`wa-bot/src/parser.js`) + test `node:test`:
+  nominal Indonesia (50rb, 50 ribu, 50.000, 8,5jt, 1,5 juta, 50000),
+  jenis dari kata kunci dengan kata eksplisit masuk/keluar menang,
+  kategori bawaan `sys-*` plus kategori custom keluarga dari namanya,
+  target dari "untuk adek" atau nama anggota, bawaan pengirim.
+  Bila nominal/kategori tidak jelas bot menjawab tidak paham,
+  tidak menebak.
+- Alur konfirmasi: bot membalas ringkasan, pengguna membalas YA untuk
+  simpan atau BATAL untuk batal; draft kedaluwarsa 5 menit. Perintah
+  `bantuan` tersedia.
+- Allowlist nomor pengirim (`WA_NUMBERS` format
+  `62812...:Papa,62813...:Mama,62814...:Kakak`); nomor tak dikenal,
+  pesan grup, status, dan pesan dari bot sendiri diabaikan.
+- Hak peran ditegakkan di server sama seperti aplikasi: Papa/Mama
+  semua anggota, Kakak hanya dirinya dan Adek.
+- Transaksi ditulis lewat firebase-admin (service account terbatas)
+  dengan field persis aplikasi, ditandai `source: "whatsapp"`,
+  keterangan berisi teks pesan asli, dan id dokumen deterministik
+  dari id pesan WhatsApp agar kiriman ulang tidak dobel.
+- Pairing memakai kode pairing (`WA_BOT_NUMBER`), sesi tersimpan di
+  folder auth. Dockerfile + docker-compose (tanpa ports, volume auth,
+  kunci service account mount read-only) siap untuk VPS.
+- Dilewati di versi ini: transfer antaranggota dan perintah saldo.
 
-1. **WhatsApp Cloud API resmi (Meta)**: nomor khusus, webhook ke
-   backend kecil, gratis untuk percakapan layanan dalam batas tertentu,
-   tetapi perlu verifikasi bisnis dan template pesan.
-2. **Gateway pihak ketiga**: cepat dipasang, ada biaya langganan,
-   nomor bisa diblokir bila melanggar ketentuan.
-3. **Bot di nomor pribadi**: paling rapuh dan berisiko nomor keluarga
-   diblokir; tidak disarankan.
+Belum terhubung ke WhatsApp maupun Firestore asli; itu menunggu
+langkah Arkan di bawah.
 
-Rekomendasi awal: jalur resmi, setelah versi 1 benar-benar dipakai
-keluarga beberapa minggu dan kebutuhan pesannya jelas.
+## Yang masih menunggu Arkan sebelum bisa live
 
-## Rancangan alur
-
-1. Pengirim dikenali dari nomor HP yang didaftarkan orang tua di
-   aplikasi (nomor tidak dikenal ditolak).
-2. Parser membaca nominal (50rb, 50.000, 8,5jt), jenis
-   (masuk/keluar), kategori dari kata kunci, dan untuk siapa
-   ("untuk adek"). Bila ragu, bot bertanya, tidak menebak diam-diam.
-3. Bot membalas ringkasan dan meminta konfirmasi "ya" sebelum simpan,
-   atau menyimpan langsung dengan perintah "batal" — keputusan produk
-   untuk dibahas.
-4. Transaksi hasil WhatsApp ditandai sumbernya dan tetap tunduk pada
-   hak peran yang sama: Kakak tidak bisa mencatat untuk Papa/Mama
-   lewat WhatsApp juga.
-5. Backend menulis ke Firestore dengan service account terbatas,
-   bukan membuka rules untuk publik.
-
-## Yang harus diputuskan sebelum membangun
-
-- Nomor siapa yang dipakai dan siapa membayar bila ada biaya.
-- Bahasa perintah yang paling mudah untuk Papa/Mama (uji kalimat asli
-  mereka, bukan tebakan).
-- Konfirmasi dulu atau simpan langsung.
-- Di mana backend berjalan (biaya dan perawatan).
+1. Nomor WhatsApp khusus DuitKita (rela risiko blokir) dan pairing
+   kode dari log bot di HP nomor itu.
+2. Kunci service account Firestore terbatas (Cloud Datastore User)
+   ditaruh langsung di VPS sebagai `service-account.json` — tidak
+   pernah lewat chat atau repo.
+3. Keluarga asli dibuat di aplikasi (Arkan sebagai Kakak, Papa dan
+   Mama gabung via kode undangan) agar `FAMILY_ID` bisa diisi.
+4. Nomor pengirim Papa/Mama/Kakak untuk allowlist `WA_NUMBERS`.
+5. Persetujuan deploy ke VPS Arkan (langkah terpisah; fondasi ini
+   hanya di-push ke `dev-nuri`).
 
 ## Cadangan revisi versi 1 (dari sisa yang diketahui)
 

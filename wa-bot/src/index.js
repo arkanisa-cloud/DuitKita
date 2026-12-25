@@ -1,0 +1,241 @@
+// Bot WhatsApp DuitKita (Baileys). Satu layanan, tanpa port publik:
+// koneksi keluar ke WhatsApp dan Firestore saja.
+//
+// Env: WA_BOT_NUMBER (nomor bot untuk pairing code), WA_NUMBERS
+// (allowlist "62812...:Papa,62813...:Mama,62814...:Kakak"), FAMILY_ID,
+// GOOGLE_APPLICATION_CREDENTIALS (kunci service account), AUTH_DIR.
+import { createHash } from 'node:crypto';
+import makeWASocket, {
+  DisconnectReason,
+  useMultiFileAuthState,
+} from '@whiskeysockets/baileys';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
+import { parseMessage } from './parser.js';
+
+const AUTH_DIR = process.env.AUTH_DIR || './auth';
+const FAMILY_ID = process.env.FAMILY_ID || '';
+const BOT_NUMBER = (process.env.WA_BOT_NUMBER || '').replace(/\D/g, '');
+
+// Allowlist nomor pengirim -> nama anggota. Nomor lain diabaikan diam-diam.
+const ALLOWLIST = new Map(
+  (process.env.WA_NUMBERS || '').split(',').map((pair) => {
+    const [number, name] = pair.split(':').map((s) => s?.trim());
+    return [number?.replace(/\D/g, ''), name];
+  }).filter(([number, name]) => number && name),
+);
+
+const HELP = [
+  'Halo! Saya bot DuitKita. Kirim catatan seperti:',
+  '• belanja dapur 50rb',
+  '• gaji masuk 8,5jt',
+  '• uang saku untuk adek 20rb',
+  'Saya balas ringkasannya; balas YA untuk simpan, BATAL untuk batal.',
+].join('\n');
+
+const rupiah = (n) => `Rp${new Intl.NumberFormat('id-ID').format(n)}`;
+
+// Draft menunggu konfirmasi, per nomor pengirim, kedaluwarsa 5 menit.
+const drafts = new Map();
+
+let db = null;
+function firestore() {
+  if (!db) {
+    initializeApp({ credential: applicationDefault() });
+    db = getFirestore();
+  }
+  return db;
+}
+
+async function loadFamily() {
+  const family = firestore().collection('families').doc(FAMILY_ID);
+  const [members, categories] = await Promise.all([
+    family.collection('members').get(),
+    family.collection('categories').get(),
+  ]);
+  return {
+    family,
+    members: members.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .filter((m) => m.isActive !== false),
+    customCategories: categories.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((c) => !c.isSystem && !c.isArchived),
+  };
+}
+
+// Hak peran sama seperti aplikasi: parent semua anggota; sibling (Kakak)
+// hanya dirinya dan anggota role child (Adek).
+function allowed(sender, target) {
+  if (sender.role === 'parent') return true;
+  if (sender.role === 'sibling') {
+    return target.id === sender.id || target.role === 'child';
+  }
+  return false;
+}
+
+async function handleText(sock, jid, number, senderName, text, messageId) {
+  const reply = (msg) => sock.sendMessage(jid, { text: msg });
+  const command = text.trim().toLowerCase();
+
+  if (['bantuan', 'help', 'menu'].includes(command)) return reply(HELP);
+  if (command === 'batal') {
+    drafts.delete(number);
+    return reply('Dibatalkan. Tidak ada yang dicatat.');
+  }
+  if (['ya', 'iya', 'ok', 'simpan'].includes(command)) {
+    const draft = drafts.get(number);
+    drafts.delete(number);
+    if (!draft || draft.expiresAt < Date.now()) {
+      return reply('Tidak ada catatan yang menunggu. Kirim catatan dulu, ' +
+        'misalnya "belanja dapur 50rb".');
+    }
+    return save(reply, draft);
+  }
+
+  if (!FAMILY_ID) {
+    console.error('FAMILY_ID belum diisi; bot belum bisa mencatat.');
+    return reply('Maaf, bot belum diatur lengkap. Hubungi Arkan ya.');
+  }
+
+  let fam;
+  try {
+    fam = await loadFamily();
+  } catch (e) {
+    console.error('gagal membaca Firestore:', e.message);
+    return reply('Maaf, lagi ada gangguan. Coba lagi sebentar ya.');
+  }
+  const sender = fam.members.find((m) => m.name === senderName);
+  if (!sender) {
+    console.error(`anggota "${senderName}" tidak ada di keluarga ${FAMILY_ID}`);
+    return reply('Maaf, nama Anda belum terdaftar di keluarga. Hubungi Arkan ya.');
+  }
+
+  const parsed = parseMessage(text, {
+    senderName,
+    memberNames: fam.members.map((m) => m.name),
+    customCategories: fam.customCategories,
+  });
+  if (!parsed.ok) return reply(parsed.reason);
+
+  const target = fam.members.find((m) => m.name === parsed.targetName);
+  if (!target || !allowed(sender, target)) {
+    return reply(`Maaf, ${senderName} tidak bisa mencatat untuk ` +
+      `${parsed.targetName}.`);
+  }
+
+  drafts.set(number, {
+    parsed, sender, target, family: fam.family,
+    note: text.trim(), messageId, expiresAt: Date.now() + 5 * 60 * 1000,
+  });
+  const jenis = parsed.type === 'income' ? 'Pemasukan' : 'Pengeluaran';
+  return reply([
+    `${jenis} ${rupiah(parsed.amount)}`,
+    `Kategori: ${parsed.categoryName}`,
+    `Untuk: ${target.name}`,
+    '',
+    'Balas YA untuk simpan, BATAL untuk batal.',
+  ].join('\n'));
+}
+
+async function save(reply, { parsed, sender, target, family, note, messageId }) {
+  // Id deterministik dari id pesan WhatsApp: kiriman ulang tidak dobel.
+  const id = `wa-${createHash('sha256').update(messageId).digest('hex').slice(0, 32)}`;
+  try {
+    await family.collection('transactions').doc(id).create({
+      title: parsed.categoryName,
+      amount: parsed.amount,
+      type: parsed.type,
+      categoryId: parsed.categoryId,
+      forMemberId: target.id,
+      fromMemberId: null,
+      toMemberId: null,
+      createdBy: sender.userId || 'whatsapp',
+      createdByMemberId: sender.id,
+      date: Timestamp.now(),
+      note,
+      wallet: '',
+      source: 'whatsapp',
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch (e) {
+    if (e.code === 6) return reply('Catatan itu sudah pernah tersimpan.');
+    console.error('gagal menyimpan transaksi:', e.message);
+    return reply('Maaf, gagal menyimpan. Coba kirim lagi ya.');
+  }
+  return reply(`Tersimpan: ${parsed.categoryName} ${rupiah(parsed.amount)} ` +
+    `untuk ${target.name}.`);
+}
+
+const quietLogger = {
+  level: 'silent', child: () => quietLogger,
+  trace() {}, debug() {}, info() {},
+  warn: (...a) => console.warn(...a),
+  error: (...a) => console.error(...a),
+  fatal: (...a) => console.error(...a),
+};
+
+async function start() {
+  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+  const sock = makeWASocket({ auth: state, logger: quietLogger });
+
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (qr && !BOT_NUMBER) {
+      console.log('Belum terhubung. Isi WA_BOT_NUMBER lalu jalankan ulang ' +
+        'untuk pairing code.');
+    }
+    if (connection === 'open') console.log('Terhubung ke WhatsApp.');
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode;
+      if (code === DisconnectReason.loggedOut) {
+        console.error('Sesi WhatsApp keluar (logged out). Hapus folder auth ' +
+          'lalu pairing ulang.');
+        return;
+      }
+      console.log('Koneksi putus, menyambung ulang...');
+      start().catch((e) => console.error('gagal menyambung ulang:', e.message));
+    }
+  });
+
+  if (!state.creds.registered && BOT_NUMBER) {
+    // Pairing code: masukkan di WhatsApp nomor bot
+    // (Perangkat tertaut > Tautkan dengan nomor telepon).
+    await new Promise((r) => setTimeout(r, 3000));
+    try {
+      const code = await sock.requestPairingCode(BOT_NUMBER);
+      console.log(`Kode pairing untuk ${BOT_NUMBER}: ${code}`);
+    } catch (e) {
+      console.error('gagal meminta kode pairing:', e.message);
+    }
+  }
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
+    for (const msg of messages) {
+      const jid = msg.key.remoteJid || '';
+      if (msg.key.fromMe || jid.endsWith('@g.us') ||
+          jid === 'status@broadcast') continue;
+      // Baileys baru bisa memberi JID @lid; nomor aslinya di remoteJidAlt.
+      const phoneJid = jid.endsWith('@lid') ? msg.key.remoteJidAlt || '' : jid;
+      const number = phoneJid.split('@')[0].split(':')[0];
+      const senderName = ALLOWLIST.get(number);
+      if (!senderName) continue; // nomor tak dikenal: diam saja
+      const text = msg.message?.conversation ||
+        msg.message?.extendedTextMessage?.text;
+      if (!text) continue;
+      try {
+        await handleText(sock, jid, number, senderName, text, msg.key.id);
+      } catch (e) {
+        console.error('gagal menangani pesan:', e.message);
+      }
+    }
+  });
+}
+
+if (ALLOWLIST.size === 0) {
+  console.warn('WA_NUMBERS kosong: tidak ada nomor yang boleh mencatat.');
+}
+start().catch((e) => {
+  console.error('bot gagal jalan:', e.message);
+  process.exit(1);
+});

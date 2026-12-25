@@ -27,7 +27,7 @@ void main() {
     expect(memberColor(member('Adek')), const Color(0xFF9C5E10));
   });
 
-  testWidgets('login mengikuti acuan 00: logo, label, mata sandi', (
+  testWidgets('login simpel: logo, label, mata sandi, dua aksi jelas', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -36,19 +36,17 @@ void main() {
       ),
     );
     expect(find.text('DuitKita'), findsOneWidget);
-    expect(find.text('Catatan keuangan keluarga'), findsOneWidget);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Kata sandi'), findsOneWidget);
     expect(find.text('Lupa kata sandi?'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
     expect(find.text('Buat keluarga baru'), findsOneWidget);
-    expect(find.text('Untuk yang pertama membuat keluarga.'), findsOneWidget);
     expect(find.text('Gabung dengan kode undangan'), findsOneWidget);
-    expect(
-      find.text('Untuk Papa, Mama, atau Kakak yang sudah diberi kode.'),
-      findsOneWidget,
-    );
     expect(find.byTooltip('Lihat kata sandi'), findsOneWidget);
+    // Teks penjelasan dibuang atas permintaan Arkan 25 Des 2026.
+    expect(find.text('Catatan keuangan keluarga'), findsNothing);
+    expect(find.text('Selamat datang kembali'), findsNothing);
+    expect(find.text('Belum punya akun?'), findsNothing);
   });
 
   testWidgets('daftar buat keluarga: pilih profil, Kakak bukan orang tua', (
