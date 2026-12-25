@@ -113,16 +113,25 @@ class FamilyService {
             : UserRole.sibling;
 
         final memberId = _uuid.v4();
+        // Profil tujuan ditentukan undangan, bukan ketikan pendaftar.
+        final inviteName = (inviteData['memberName'] as String? ?? '').trim();
+        final memberName = inviteName.isNotEmpty ? inviteName : name;
 
         // 1. Mark invite as used
         transaction.update(inviteRef, {'isUsed': true});
+        // Orang tua pertama menutup masa bootstrap pembuat Kakak.
+        if (memberRole == MemberRole.parent) {
+          transaction.update(_familyDoc(familyId), {'needsParent': false});
+        }
 
         // 2. Create member doc
         final memberRef = _membersCol(familyId).doc(memberId);
         transaction.set(memberRef, {
-          'name': name,
+          'name': memberName,
           'role': memberRole.name,
-          'color': memberRole == MemberRole.parent
+          'color': memberName.toLowerCase() == 'mama'
+              ? DefaultColors.mama
+              : memberRole == MemberRole.parent
               ? DefaultColors.parent
               : DefaultColors.sibling,
           'userId': uid,

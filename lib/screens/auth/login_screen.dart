@@ -208,7 +208,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 52, 20, 24),
+            padding: const EdgeInsets.fromLTRB(20, 36, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 390),
               child: Form(
@@ -233,7 +233,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 15, color: DuitColors.muted),
                     ),
-                    const SizedBox(height: 46),
+                    const SizedBox(height: 32),
                     const Text(
                       'Selamat datang kembali',
                       style: TextStyle(
@@ -358,7 +358,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             )
                           : const Text('Masuk'),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 18),
                     const Text(
                       'Belum punya akun?',
                       textAlign: TextAlign.center,
@@ -373,21 +373,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         );
                       },
-                      child: const Text('Daftar dan buat keluarga'),
+                      child: const Text('Buat keluarga baru'),
+                    ),
+                    const Text(
+                      'Untuk yang pertama membuat keluarga.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: DuitColors.muted),
                     ),
                     TextButton(
                       onPressed: () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const RegisterScreen(),
+                            builder: (_) => const RegisterScreen(
+                              mode: RegisterMode.joinFamily,
+                            ),
                           ),
                         );
                       },
                       child: const Text(
-                        'atau gabung dengan kode undangan',
+                        'Gabung dengan kode undangan',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
+                    ),
+                    const Text(
+                      'Untuk Papa, Mama, atau Kakak yang sudah diberi kode.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: DuitColors.muted),
                     ),
                   ],
                 ),

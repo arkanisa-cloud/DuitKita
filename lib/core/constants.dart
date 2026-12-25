@@ -15,6 +15,7 @@ class DefaultColors {
   DefaultColors._();
 
   static const String parent = '#1D6FB8';
+  static const String mama = '#B84A6B';
   static const String sibling = '#2E7D5B';
   static const String child = '#9C5E10';
 

@@ -3,13 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/duit_theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 
-/// Halaman untuk pengguna melakukan registrasi sebuah akun.
-/// Pada skenario DuitKita, karena user baru yang mendaftar akan mendirikan keluarganya
-/// sendiri, servis pendaftaran akan otomatis menetapkan peran/role sebagai 'parent'.
+enum RegisterMode { createFamily, joinFamily }
+
+/// Daftar akun. Mode buat keluarga: pembuat memilih profilnya
+/// (Papa/Mama/Kakak), tidak otomatis jadi orang tua. Mode gabung:
+/// akun dibuat tanpa keluarga, lalu kode undangan menentukan profil.
 class RegisterScreen extends ConsumerStatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.mode = RegisterMode.createFamily});
+
+  final RegisterMode mode;
 
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
@@ -27,6 +32,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   // Status memuat (loading status) untuk memberikan visual respons ketika servis sedang berjalan.
   bool _isLoading = false;
   bool _showPassword = false;
+  String _profile = 'Kakak';
+  bool _addAdek = true;
+
+  bool get _creating => widget.mode == RegisterMode.createFamily;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_creating) _nameController.text = _profile;
+  }
 
   @override
   void dispose() {
@@ -50,12 +65,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       // Ini memastikan kita tidak mengikat logika dengan kelas AuthService secara langsung (Loose Coupling)
       final authService = ref.read(authServiceProvider);
 
-      // AuthService.register otomatis membuat Family baru dan menetapkannya sebagai 'parent' (lihat auth_service.dart)
-      await authService.register(
+      if (_creating) {
+        await authService.register(
         name: _nameController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
-      );
+          role: _profile == 'Kakak' ? MemberRole.sibling : MemberRole.parent,
+          addAdek: _addAdek,
+        );
+      } else {
+        await authService.registerJoiner(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        password: _passwordController.text.trim(),
+        );
+      }
 
       // Riverpod secara reaktif memantau setiap state sehingga AuthGate yang kita tulis
       // di auth_gate.dart otomatis melompat ke arah HomeScreen.
@@ -99,7 +123,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       appBar: AppBar(
         leadingWidth: 76,
         leading: const DuitBackButton(),
-        title: const Text('Daftar dan buat keluarga'),
+        title: Text(_creating ? 'Buat keluarga baru' : 'Gabung keluarga'),
       ),
       body: SafeArea(
         child: Center(
@@ -114,27 +138,62 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   children: [
                     const Center(child: DuitLogo(size: 72)),
                     const SizedBox(height: 20),
-                    const Text(
-                      'Buat akun keluarga',
-                      style: TextStyle(
+                    Text(
+                      _creating ? 'Buat keluarga baru' : 'Buat akun untuk gabung',
+                      style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
                         color: DuitColors.ink,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Akun ini jadi orang tua pertama di keluargamu. '
-                      'Anggota lain bisa gabung dengan kode undangan.',
-                      style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                    Text(
+                      _creating
+                          ? 'Pilih profilmu sendiri. Anggota lain nanti '
+                                'gabung dengan kode undangan.'
+                          : 'Setelah daftar, masukkan kode undangan dari '
+                                'keluargamu. Profilmu ditentukan kode itu.',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: DuitColors.muted,
+                      ),
                     ),
+                    if (_creating) ...[
+                      const SizedBox(height: 20),
+                      const _FieldLabel('Saya adalah'),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final profile in ['Papa', 'Mama', 'Kakak'])
+                            ChoiceChip(
+                              label: Text(profile),
+                              selected: _profile == profile,
+                              onSelected: (_) => setState(() {
+                                _profile = profile;
+                                _nameController.text = profile;
+                              }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _profile == 'Kakak'
+                            ? 'Kakak hanya bisa mencatat untuk dirinya '
+                                  'dan Adek, bukan untuk Papa/Mama.'
+                            : 'Orang tua bisa mencatat untuk semua anggota.',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: DuitColors.muted,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     const _FieldLabel('Nama panggilan'),
                     TextFormField(
                       controller: _nameController,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
-                        hintText: 'Misalnya Papa atau Mama',
+                        hintText: 'Papa, Mama, atau Kakak',
                         prefixIcon: Icon(Icons.person_outline),
                       ),
                       validator: (value) {
@@ -196,6 +255,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         return null;
                       },
                     ),
+                    if (_creating) ...[
+                      const SizedBox(height: 12),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: const Text('Tambahkan profil Adek'),
+                        subtitle: const Text(
+                          'Tanpa akun, dicatat oleh keluarga.',
+                        ),
+                        value: _addAdek,
+                        onChanged: (v) =>
+                            setState(() => _addAdek = v ?? true),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _isLoading ? null : _register,
@@ -208,7 +281,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Daftar'),
+                          : Text(_creating ? 'Buat keluarga' : 'Daftar, lalu masukkan kode'),
                     ),
                   ],
                 ),
