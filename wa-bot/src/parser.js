@@ -68,10 +68,12 @@ function hasWord(text, word) {
 }
 
 // text: pesan asli. senderName: nama anggota pengirim (Papa/Mama/Kakak).
-// memberNames: nama semua anggota keluarga. customCategories: kategori
-// buatan keluarga [{ id, name, type }], dicocokkan dari namanya.
+// memberNames: nama semua anggota keluarga. aliases: panggilan lain ke
+// nama anggota, mis. { adek: 'Fafa' } bila profil anak tidak bernama Adek.
+// customCategories: kategori buatan keluarga [{ id, name, type }],
+// dicocokkan dari namanya.
 export function parseMessage(text, { senderName, memberNames = [],
-  customCategories = [] } = {}) {
+  aliases = {}, customCategories = [] } = {}) {
   const t = ` ${String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim()} `;
 
   const { amount, error } = parseAmount(t);
@@ -114,17 +116,19 @@ export function parseMessage(text, { senderName, memberNames = [],
   // Target: "untuk X" menang; selain itu nama anggota terakhir yang
   // disebut ("mama kasih uang saku adek" -> Adek); bawaan pengirim.
   let targetName = senderName;
-  const names = memberNames.filter(Boolean);
+  const entries = memberNames.filter(Boolean)
+    .map((n) => ({ match: n.toLowerCase(), real: n }))
+    .concat(Object.entries(aliases)
+      .map(([alias, real]) => ({ match: alias.toLowerCase(), real })));
   const untuk = t.match(/\buntuk\s+([a-z]+)/);
-  const untukName = untuk
-    && names.find((n) => n.toLowerCase() === untuk[1]);
-  if (untukName) {
-    targetName = untukName;
+  const untukEntry = untuk && entries.find((e) => e.match === untuk[1]);
+  if (untukEntry) {
+    targetName = untukEntry.real;
   } else {
     let lastAt = -1;
-    for (const n of names) {
-      const at = t.lastIndexOf(` ${n.toLowerCase()} `);
-      if (at > lastAt) { lastAt = at; targetName = n; }
+    for (const e of entries) {
+      const at = t.lastIndexOf(` ${e.match} `);
+      if (at > lastAt) { lastAt = at; targetName = e.real; }
     }
   }
 

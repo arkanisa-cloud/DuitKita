@@ -5,6 +5,7 @@
 // (allowlist "62812...:Papa,62813...:Mama,62814...:Kakak"), FAMILY_ID,
 // GOOGLE_APPLICATION_CREDENTIALS (kunci service account), AUTH_DIR.
 import { createHash } from 'node:crypto';
+import QRCode from 'qrcode';
 import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
@@ -30,6 +31,7 @@ const HELP = [
   '• belanja dapur 50rb',
   '• gaji masuk 8,5jt',
   '• uang saku untuk adek 20rb',
+  'Catatan hanya untuk diri sendiri atau adek.',
   'Saya balas ringkasannya; balas YA untuk simpan, BATAL untuk batal.',
 ].join('\n');
 
@@ -65,12 +67,10 @@ async function loadFamily() {
 
 // Hak peran sama seperti aplikasi: parent semua anggota; sibling (Kakak)
 // hanya dirinya dan anggota role child (Adek).
+// Aturan sama seperti aplikasi: semua peran hanya untuk diri
+// sendiri dan child, termasuk orang tua.
 function allowed(sender, target) {
-  if (sender.role === 'parent') return true;
-  if (sender.role === 'sibling') {
-    return target.id === sender.id || target.role === 'child';
-  }
-  return false;
+  return target.id === sender.id || target.role === 'child';
 }
 
 async function handleText(sock, jid, number, senderName, text, messageId) {
@@ -110,9 +110,14 @@ async function handleText(sock, jid, number, senderName, text, messageId) {
     return reply('Maaf, nama Anda belum terdaftar di keluarga. Hubungi Arkan ya.');
   }
 
+  // Profil anak bisa bernama lain (mis. Fafa); "adek" tetap dikenali.
+  const child = fam.members.find((m) => m.role === 'child');
   const parsed = parseMessage(text, {
     senderName,
     memberNames: fam.members.map((m) => m.name),
+    aliases: child && child.name.toLowerCase() !== 'adek'
+      ? { adek: child.name }
+      : {},
     customCategories: fam.customCategories,
   });
   if (!parsed.ok) return reply(parsed.reason);
@@ -174,15 +179,23 @@ const quietLogger = {
   fatal: (...a) => console.error(...a),
 };
 
+// Kode pairing hanya diminta sekali per proses. Memintanya di setiap
+// reconnect membuat WhatsApp membatasi nomor (rate-overlimit).
+let pairingRequested = false;
+
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const sock = makeWASocket({ auth: state, logger: quietLogger });
 
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-    if (qr && !BOT_NUMBER) {
-      console.log('Belum terhubung. Isi WA_BOT_NUMBER lalu jalankan ulang ' +
-        'untuk pairing code.');
+    if (qr) {
+      // QR ditulis ke file supaya bisa diambil dan dipindai dari HP bot,
+      // cadangan bila pairing code kena batas WhatsApp. QR berganti
+      // berkala, jadi file ini selalu yang terbaru.
+      QRCode.toFile(`${AUTH_DIR}/qr.png`, qr, { width: 512 })
+        .then(() => console.log('QR pairing diperbarui: auth/qr.png'))
+        .catch((e) => console.error('gagal menulis QR:', e.message));
     }
     if (connection === 'open') console.log('Terhubung ke WhatsApp.');
     if (connection === 'close') {
@@ -192,12 +205,19 @@ async function start() {
           'lalu pairing ulang.');
         return;
       }
-      console.log('Koneksi putus, menyambung ulang...');
-      start().catch((e) => console.error('gagal menyambung ulang:', e.message));
+      console.log('Koneksi putus, menyambung ulang 10 detik lagi...');
+      setTimeout(() => {
+        start().catch((e) =>
+          console.error('gagal menyambung ulang:', e.message));
+      }, 10000);
     }
   });
 
-  if (!state.creds.registered && BOT_NUMBER) {
+  // Bawaan pairing lewat QR (auth/qr.png). Kode pairing hanya bila
+  // WA_PAIRING=code, karena memintanya berulang kena batas WhatsApp.
+  if (!state.creds.registered && BOT_NUMBER && !pairingRequested &&
+      process.env.WA_PAIRING === 'code') {
+    pairingRequested = true;
     // Pairing code: masukkan di WhatsApp nomor bot
     // (Perangkat tertaut > Tautkan dengan nomor telepon).
     await new Promise((r) => setTimeout(r, 3000));
@@ -206,6 +226,10 @@ async function start() {
       console.log(`Kode pairing untuk ${BOT_NUMBER}: ${code}`);
     } catch (e) {
       console.error('gagal meminta kode pairing:', e.message);
+      if (e.message.includes('rate-overlimit')) {
+        console.error('WhatsApp sedang membatasi permintaan kode. ' +
+          'Tunggu beberapa saat, lalu restart bot untuk kode baru.');
+      }
     }
   }
 

@@ -30,7 +30,7 @@ belum deploy ke mana pun):
   `62812...:Papa,62813...:Mama,62814...:Kakak`); nomor tak dikenal,
   pesan grup, status, dan pesan dari bot sendiri diabaikan.
 - Hak peran ditegakkan di server sama seperti aplikasi: Papa/Mama
-  semua anggota, Kakak hanya dirinya dan Adek.
+  dirinya dan Adek saja, sama untuk semua peran.
 - Transaksi ditulis lewat firebase-admin (service account terbatas)
   dengan field persis aplikasi, ditandai `source: "whatsapp"`,
   keterangan berisi teks pesan asli, dan id dokumen deterministik

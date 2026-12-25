@@ -1,10 +1,12 @@
 rules_version = '2';
 
-// DuitKita — isolasi per keluarga + hak per peran (matriks spesifikasi):
-// - Papa/Mama (parent): semua transaksi dan anggota keluarganya.
-// - Kakak (sibling): melihat semua, hanya mencatat/mengubah/menghapus
-//   miliknya dan Adek (child), termasuk kedua ujung transfer.
-// - Adek (child): tanpa akun.
+// DuitKita — isolasi per keluarga + hak catat (keputusan 25 Des 2026):
+// - Semua peran, termasuk Papa/Mama (parent): melihat semua, hanya
+//   mencatat/mengubah/menghapus untuk dirinya dan child (Fafa).
+// - Transfer: hanya dari diri sendiri ke anggota mana pun; ubah/hapus
+//   hanya pengirimnya. Saldo awal: hanya diri sendiri dan child.
+// - Nama/warna/arsip anggota dan kode undangan: orang tua.
+// - Child: tanpa akun.
 // - Kode undangan: tidak bisa didaftar, hanya diambil persis oleh calon
 //   yang belum punya keluarga; maks 3 hari, sekali pakai.
 // - Dokumen users tidak bisa dipakai naik peran/pindah keluarga: kolom
@@ -60,8 +62,8 @@ service cloud.firestore {
       return memberId is string && exists(memberPath(familyId, memberId));
     }
 
-    // Kakak hanya menyentuh dirinya dan anggota child (Adek).
-    function siblingCan(familyId, memberId) {
+    // Semua peran hanya menyentuh dirinya dan anggota child.
+    function selfOrChild(familyId, memberId) {
       return memberId == myData().get('memberId', null)
         || (memberExists(familyId, memberId)
             && get(memberPath(familyId, memberId)).data.get('role', null) == 'child');
@@ -208,6 +210,28 @@ service cloud.firestore {
                  .get('memberId', null), 'parent'));
       allow delete: if false;
 
+      // Saldo awal sah: total int >= 0; map per jenis (bila ada) hanya
+      // kunci tunai/ewallet/bank, nilai int >= 0, jumlahnya = total.
+      function openingValid(data) {
+        return data.get('openingBalance', 0) is int
+          && data.get('openingBalance', 0) >= 0
+          && (!('openingBalances' in data) || (
+                data.openingBalances is map
+                && data.openingBalances.keys()
+                     .hasOnly(['tunai', 'ewallet', 'bank'])
+                && data.openingBalances.get('tunai', 0) is int
+                && data.openingBalances.get('tunai', 0) >= 0
+                && data.openingBalances.get('ewallet', 0) is int
+                && data.openingBalances.get('ewallet', 0) >= 0
+                && data.openingBalances.get('bank', 0) is int
+                && data.openingBalances.get('bank', 0) >= 0
+                && data.openingBalances.get('tunai', 0)
+                   + data.openingBalances.get('ewallet', 0)
+                   + data.openingBalances.get('bank', 0)
+                   == data.get('openingBalance', 0)
+              ));
+      }
+
       // ─── members/{memberId} ───────────────────
       match /members/{memberId} {
         allow get, list: if isMemberOf(familyId);
@@ -215,8 +239,7 @@ service cloud.firestore {
         allow create: if signedIn()
           && request.resource.data.get('role', null)
                in ['parent', 'sibling', 'child']
-          && request.resource.data.get('openingBalance', 0) is int
-          && request.resource.data.get('openingBalance', 0) >= 0
+          && openingValid(request.resource.data)
           && (
             // Orang tua menambah profil tanpa akun (mis. Adek).
             (isParentOf(familyId)
@@ -250,15 +273,18 @@ service cloud.firestore {
                        .get('role', null)))
           );
 
-        // Orang tua mengubah nama/warna/saldo awal/arsip; peran dan
-        // kaitan akun tidak bisa diganti lewat aplikasi.
-        allow update: if isParentOf(familyId)
-          && request.resource.data.get('role', null)
-               == resource.data.get('role', null)
-          && request.resource.data.get('userId', null)
-               == resource.data.get('userId', null)
-          && request.resource.data.get('openingBalance', 0) is int
-          && request.resource.data.get('openingBalance', 0) >= 0;
+        // Orang tua mengubah nama/warna/arsip siapa pun. Saldo awal
+        // hanya diri sendiri dan child, dan jalur itu tidak boleh
+        // menyentuh field lain. Peran/kaitan akun tidak bisa diganti.
+        allow update: if isMemberOf(familyId) && (
+          (isParentOf(familyId)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['name', 'color', 'colorCustom', 'isActive']))
+          || (selfOrChild(familyId, memberId)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['openingBalance', 'openingBalances'])
+            && openingValid(request.resource.data))
+        );
 
         // Anggota diarsipkan (isActive false), tidak dihapus permanen.
         allow delete: if false;
@@ -279,24 +305,25 @@ service cloud.firestore {
                 ));
         }
 
+        // Non-transfer: pemiliknya diri sendiri atau child.
+        // Transfer: pengirimnya harus diri sendiri.
         function txAccessible(data) {
-          return myRole() == 'parent'
-            || (myRole() == 'sibling'
-                && siblingCan(familyId, data.get('forMemberId', null))
-                && (data.get('type', null) != 'transfer' || (
-                      siblingCan(familyId, data.get('fromMemberId', null))
-                      && siblingCan(familyId, data.get('toMemberId', null))
-                    )));
+          return data.get('type', null) == 'transfer'
+            ? data.get('fromMemberId', null)
+                == myData().get('memberId', null)
+            : selfOrChild(familyId, data.get('forMemberId', null));
         }
 
         allow get, list: if isMemberOf(familyId);
 
         allow create: if isMemberOf(familyId)
           && txShape(request.resource.data)
-          && txAccessible(request.resource.data);
+          && txAccessible(request.resource.data)
+          && request.resource.data.get('createdBy', null)
+               == request.auth.uid;
 
         // Isi lama dan isi baru dua-duanya harus dalam hak pengubah,
-        // jadi transaksi tidak bisa dipindah ke Papa/Mama.
+        // jadi transaksi tidak bisa dipindah ke anggota dewasa lain.
         allow update: if isMemberOf(familyId)
           && txShape(request.resource.data)
           && txAccessible(resource.data)

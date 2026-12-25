@@ -19,6 +19,7 @@ import '../settings/profile_screen.dart';
 import '../../services/invite_service.dart';
 import 'edit_member_dialog.dart';
 import 'member_detail_screen.dart';
+import '../onboarding/onboarding_screen.dart';
 
 /// Provider lokal untuk memanggil InviteService
 final inviteServiceProvider = Provider<InviteService>((ref) {
@@ -611,8 +612,8 @@ class MembersScreen extends ConsumerWidget {
                       title: 'Kode undangan',
                       subtitle: canInvite
                           ? isBootstrapCreator
-                              ? 'Buat kode untuk Papa dan Mama'
-                              : 'Buat kode untuk anggota baru'
+                                ? 'Buat kode untuk Papa dan Mama'
+                                : 'Buat kode untuk anggota baru'
                           : 'Hanya orang tua yang bisa membuat',
                       onTap: canInvite && userDoc != null
                           ? () => _generateInvite(
@@ -634,6 +635,23 @@ class MembersScreen extends ConsumerWidget {
                       title: 'Ekspor data (CSV)',
                       subtitle: 'Unduh riwayat transaksi',
                       onTap: () => _exportCsv(context, ref, members),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 66,
+                      color: DuitColors.divider,
+                    ),
+                    _MenuRow(
+                      icon: DuitIconKind.home,
+                      title: 'Lihat tur lagi',
+                      subtitle: 'Penjelasan fitur DuitKita',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (ctx) =>
+                              TourScreen(onFinish: () => Navigator.pop(ctx)),
+                        ),
+                      ),
                     ),
                     const Divider(
                       height: 1,

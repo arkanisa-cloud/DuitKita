@@ -7,7 +7,8 @@ import '../core/enums.dart'; // Import enums
 import '../models/member_model.dart';
 
 /// Service untuk CRUD member dalam keluarga.
-/// Write operations: parent only (enforced by security rules).
+/// Tulis: nama/warna/arsip orang tua; saldo awal diri sendiri dan
+/// child. Semua ditegakkan Firestore Rules.
 class MemberService {
   // Lazy agar service bisa dibuat di test tanpa Firebase terinisialisasi.
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
@@ -65,7 +66,7 @@ class MemberService {
     }
   }
 
-  // ─── Write (Parent Only) ─────────────────────────
+  // ─── Write ───────────────────────────────────────
   Future<String> addMember({
     required String familyId,
     required String name,
@@ -80,6 +81,7 @@ class MemberService {
         'role': role.name,
         'color': color,
         'openingBalance': openingBalance,
+        'openingBalances': {'tunai': openingBalance, 'ewallet': 0, 'bank': 0},
         'isActive': true,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
@@ -92,12 +94,13 @@ class MemberService {
   }
 
   /// Field yang boleh diubah dari aplikasi. Peran dan kaitan akun
-  /// tidak diubah di sini; hak tulis tetap orang tua (rules).
+  /// tidak diubah di sini; siapa boleh mengubah apa ditegakkan rules.
   static const _allowedUpdateFields = {
     'name',
     'color',
     'colorCustom',
     'openingBalance',
+    'openingBalances',
     'isActive',
   };
 

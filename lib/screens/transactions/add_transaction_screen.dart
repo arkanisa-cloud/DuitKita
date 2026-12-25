@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -81,7 +80,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         ? existing!.wallet
         : _walletOptions.first;
     if (existing != null) {
-      _amountController.text = _formatThousands(existing.amount);
+      _amountController.text = formatThousands(existing.amount);
       _noteController.text = existing.note;
     }
   }
@@ -93,19 +92,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     super.dispose();
   }
 
-  String _formatThousands(int value) {
-    final digits = value.toString();
-    final buffer = StringBuffer();
-    for (var i = 0; i < digits.length; i++) {
-      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(digits[i]);
-    }
-    return buffer.toString();
-  }
-
   void _addQuickAmount(int addition) {
     final current = parseRupiah(_amountController.text) ?? 0;
-    _amountController.text = _formatThousands(current + addition);
+    _amountController.text = formatThousands(current + addition);
     _amountController.selection = TextSelection.collapsed(
       offset: _amountController.text.length,
     );
@@ -165,6 +154,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       return;
     }
     final isTransfer = _type == TransactionType.transfer;
+    if (isTransfer &&
+        _fromId != ref.read(currentUserDocProvider).value?.memberId) {
+      setState(
+        () => _errorText = 'Transfer hanya bisa dari dirimu sendiri ya.',
+      );
+      return;
+    }
     if (isTransfer && (_fromId == null || _toId == null)) {
       setState(() => _errorText = 'Pilih pengirim dan penerimanya dulu ya.');
       return;
@@ -179,6 +175,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
     if (!isTransfer && memberId == null) {
       setState(() => _errorText = 'Pilih untuk siapa dulu ya.');
+      return;
+    }
+    if (!isTransfer && !allowedMembers.any((m) => m.id == memberId)) {
+      setState(
+        () => _errorText =
+            'Catatan ini milik anggota lain, jadi tidak bisa kamu ubah.',
+      );
       return;
     }
     final user = ref.read(currentUserDocProvider).value;
@@ -300,6 +303,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           final allowed = recordableMembers(user, members);
+          // Transfer selalu dari diri sendiri.
+          _fromId ??= user.memberId;
           final selectedMemberId =
               _memberId ??
               (allowed.where((m) => m.id == user.memberId).firstOrNull?.id ??
@@ -318,6 +323,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   .where((c) => c.type == _type && !c.isArchived)
                   .toList();
               return _buildForm(
+                allMembers: members,
                 allowedMembers: allowed,
                 selectedMemberId: selectedMemberId,
                 categories: categories,
@@ -331,6 +337,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Widget _buildForm({
+    required List<MemberModel> allMembers,
     required List<MemberModel> allowedMembers,
     required String? selectedMemberId,
     required List<CategoryModel> categories,
@@ -398,7 +405,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           controller: _amountController,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
-          inputFormatters: [_ThousandsFormatter()],
+          inputFormatters: [ThousandsInputFormatter()],
           style: const TextStyle(
             fontSize: 40,
             fontWeight: FontWeight.w700,
@@ -449,50 +456,34 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ],
         ),
         const SizedBox(height: 22),
-        Text(
-          _type == TransactionType.transfer ? 'Dari siapa?' : 'Untuk siapa?',
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-            color: DuitColors.ink,
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (allowedMembers.isEmpty)
+        if (_type == TransactionType.transfer) ...[
           const Text(
-            'Belum ada anggota yang bisa kamu catatkan.',
-            style: TextStyle(fontSize: 14, color: DuitColors.muted),
-          )
-        else
+            'Dari siapa?',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: DuitColors.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Pengirim terkunci diri sendiri: transfer atas nama orang
+          // lain tidak boleh.
           Wrap(
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final member in allowedMembers)
+              for (final member in allMembers.where(
+                (m) => m.id == ref.read(currentUserDocProvider).value?.memberId,
+              ))
                 _MemberChoice(
                   member: member,
-                  label:
-                      member.id ==
-                          ref.read(currentUserDocProvider).value?.memberId
-                      ? 'Saya (${member.name})'
-                      : member.name,
-                  selected: _type == TransactionType.transfer
-                      ? member.id == _fromId
-                      : member.id == selectedMemberId,
-                  onTap: () => setState(() {
-                    if (_type == TransactionType.transfer) {
-                      _fromId = member.id;
-                      if (_toId == member.id) _toId = null;
-                    } else {
-                      _memberId = member.id;
-                    }
-                    _errorText = null;
-                  }),
+                  label: 'Saya (${member.name})',
+                  selected: true,
+                  onTap: () {},
                 ),
             ],
           ),
-        if (_type == TransactionType.transfer) ...[
           const SizedBox(height: 18),
           const Text(
             'Ke siapa?',
@@ -508,14 +499,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final member in allowedMembers.where((m) => m.id != _fromId))
+              for (final member in allMembers.where(
+                (m) => m.id != ref.read(currentUserDocProvider).value?.memberId,
+              ))
                 _MemberChoice(
                   member: member,
-                  label:
-                      member.id ==
-                          ref.read(currentUserDocProvider).value?.memberId
-                      ? 'Saya (${member.name})'
-                      : member.name,
+                  label: member.name,
                   selected: member.id == _toId,
                   onTap: () => setState(() {
                     _toId = member.id;
@@ -529,6 +518,43 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             'Transfer tidak dihitung pemasukan atau pengeluaran keluarga.',
             style: TextStyle(fontSize: 13, color: DuitColors.muted),
           ),
+        ] else ...[
+          const Text(
+            'Untuk siapa?',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: DuitColors.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (allowedMembers.isEmpty)
+            const Text(
+              'Belum ada anggota yang bisa kamu catatkan.',
+              style: TextStyle(fontSize: 14, color: DuitColors.muted),
+            )
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final member in allowedMembers)
+                  _MemberChoice(
+                    member: member,
+                    label:
+                        member.id ==
+                            ref.read(currentUserDocProvider).value?.memberId
+                        ? 'Saya (${member.name})'
+                        : member.name,
+                    selected: member.id == selectedMemberId,
+                    onTap: () => setState(() {
+                      _memberId = member.id;
+                      _errorText = null;
+                    }),
+                  ),
+              ],
+            ),
         ],
         if (_type != TransactionType.transfer) ...[
           const SizedBox(height: 22),
@@ -953,31 +979,6 @@ class _FormRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Nominal selalu tampil berformat ribuan saat diketik.
-class _ThousandsFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) return const TextEditingValue();
-    final value = int.tryParse(digits);
-    if (value == null) return oldValue;
-    final buffer = StringBuffer('Rp ');
-    final text = value.toString();
-    for (var i = 0; i < text.length; i++) {
-      if (i > 0 && (text.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(text[i]);
-    }
-    final formatted = buffer.toString();
-    return TextEditingValue(
-      text: formatted,
-      selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
 }

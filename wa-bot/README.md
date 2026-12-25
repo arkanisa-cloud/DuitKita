@@ -9,8 +9,8 @@ Jalur yang dipilih Arkan 25 Desember 2026: Baileys di VPS Arkan sendiri.
 Satu layanan Node kecil, tanpa framework web dan tanpa port publik —
 bot hanya membuka koneksi keluar ke WhatsApp dan Firestore.
 
-Hak peran sama seperti aplikasi dan ditegakkan di server: Papa/Mama
-boleh mencatat untuk semua anggota; Kakak hanya untuk dirinya dan Adek.
+Hak sama seperti aplikasi dan ditegakkan di server: semua peran,
+termasuk Papa/Mama, hanya mencatat untuk dirinya dan Adek.
 Nomor yang tidak ada di allowlist diabaikan diam-diam. Pesan grup,
 status, dan pesan dari nomor bot sendiri diabaikan.
 

@@ -3,10 +3,11 @@ import '../models/transaction_model.dart';
 import '../models/user_model.dart';
 import 'enums.dart';
 
-/// Hak catat/ubah mengikuti Firestore Rules: parent semua anggota,
-/// sibling (Kakak) hanya dirinya dan child (Adek). Semua boleh melihat.
+/// Hak catat/ubah mengikuti Firestore Rules (keputusan Arkan 25 Des
+/// 2026): semua peran, termasuk orang tua, hanya mencatat/mengubah/
+/// menghapus untuk dirinya sendiri dan anggota child (Fafa).
+/// Semua boleh melihat semua transaksi.
 bool canRecordFor(UserModel user, MemberModel target) {
-  if (user.role == UserRole.parent) return true;
   return target.id == user.memberId || target.role == MemberRole.child;
 }
 
@@ -15,26 +16,51 @@ bool canModifyTransaction(
   TransactionModel transaction,
   List<MemberModel> members,
 ) {
-  if (user.role == UserRole.parent) return true;
   if (transaction.isTransfer) {
-    // Transfer hanya boleh diubah Kakak bila kedua ujungnya dirinya/Adek.
-    final from = members.where((m) => m.id == transaction.fromMemberId);
-    final to = members.where((m) => m.id == transaction.toMemberId);
-    return from.isNotEmpty &&
-        to.isNotEmpty &&
-        canRecordFor(user, from.first) &&
-        canRecordFor(user, to.first);
+    // Transfer hanya boleh diubah/dihapus pengirimnya sendiri.
+    return transaction.fromMemberId == user.memberId;
   }
   if (transaction.forMemberId == user.memberId) return true;
   final owner = members.where((m) => m.id == transaction.forMemberId);
   return owner.isNotEmpty && owner.first.role == MemberRole.child;
 }
 
-/// Hak membuat transfer: parent semua pasangan; Kakak hanya pasangan
-/// yang kedua ujungnya dirinya dan/atau Adek.
+/// Hak membuat transfer: dari diri sendiri ke anggota mana pun,
+/// tidak boleh atas nama orang lain.
 bool canTransfer(UserModel user, MemberModel from, MemberModel to) {
   if (from.id == to.id) return false;
-  return canRecordFor(user, from) && canRecordFor(user, to);
+  return from.id == user.memberId;
+}
+
+/// Kunci jenis uang untuk openingBalances, urutan tampil wizard.
+const walletKeys = ['tunai', 'ewallet', 'bank'];
+
+/// Nama sumber dana di transaksi -> kunci openingBalances.
+String walletKeyOf(String wallet) => switch (wallet) {
+  'Tunai' => 'tunai',
+  'E-wallet' => 'ewallet',
+  'Bank' => 'bank',
+  _ => '',
+};
+
+/// Rincian saldo per jenis uang: saldo awal per jenis + pemasukan
+/// − pengeluaran ber-sumber-dana jenis itu. Transaksi tanpa sumber
+/// dana masuk kunci '' (ditampilkan "Belum dipilih"). Transfer tidak
+/// masuk rincian ini; total saldo anggota tetap memberBalance.
+Map<String, int> walletBalances(
+  MemberModel member,
+  Iterable<TransactionModel> transactions,
+) {
+  final result = <String, int>{
+    for (final key in walletKeys) key: member.effectiveOpeningBalances[key]!,
+    '': 0,
+  };
+  for (final t in transactions) {
+    if (t.isTransfer || t.forMemberId != member.id) continue;
+    final key = walletKeyOf(t.wallet);
+    result[key] = result[key]! + (t.isIncome ? t.amount : -t.amount);
+  }
+  return result;
 }
 
 /// Saldo satu anggota: saldo awal + pemasukan − pengeluaran

@@ -1,10 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/user_model.dart';
 import '../providers/auth_provider.dart';
+import '../providers/family_provider.dart';
 import 'auth/login_screen.dart';
 import 'family/join_family_screen.dart';
 import 'main_shell.dart';
+import 'onboarding/onboarding_screen.dart';
 
 /// The 'Brain' of the application routing.
 /// This widget acts as the root and decides which screen to show based on the user's authentication state.
@@ -42,8 +47,9 @@ class AuthGate extends ConsumerWidget {
               return const JoinFamilyScreen();
             }
 
-            // Jika user sudah memiliki keluarga, masuk ke halaman HomeScreen (Dashboard Utama)
-            return const MainShell();
+            // Sudah berkeluarga: tur + wizard uang saat ini sekali per
+            // akun, sesudah itu dashboard utama.
+            return _OnboardingGate(user: userDoc);
           },
           // Ketika dokumen user sedang dimuat dari Firestore
           loading: () =>
@@ -76,6 +82,56 @@ class AuthGate extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Penanda tur selesai disimpan lokal per userId, jadi pengguna lama
+/// yang belum pernah melihat tur tetap kebagian di login berikutnya.
+class _OnboardingGate extends ConsumerStatefulWidget {
+  final UserModel user;
+  const _OnboardingGate({required this.user});
+
+  @override
+  ConsumerState<_OnboardingGate> createState() => _OnboardingGateState();
+}
+
+class _OnboardingGateState extends ConsumerState<_OnboardingGate> {
+  bool? _done;
+
+  String get _key => 'tur_selesai_${widget.user.uid}';
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) setState(() => _done = prefs.getBool(_key) ?? false);
+    });
+  }
+
+  Future<void> _finish() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_key, true);
+    if (mounted) setState(() => _done = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_done == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_done!) return const MainShell();
+    final membersAsync = ref.watch(membersProvider);
+    return membersAsync.when(
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      // Gagal memuat anggota tidak boleh mengunci pengguna di tur.
+      error: (_, _) => const MainShell(),
+      data: (members) => OnboardingScreen(
+        user: widget.user,
+        members: members,
+        onDone: _finish,
       ),
     );
   }
