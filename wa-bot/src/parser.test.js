@@ -62,6 +62,16 @@ test('target anggota', () => {
   assert.equal(parse('mama kasih uang saku adek 20rb').targetName, 'Adek');
 });
 
+test('alias adek untuk profil anak bernama lain', () => {
+  const ctxFafa = { senderName: 'Kakak',
+    memberNames: ['Papa', 'Mama', 'Kakak', 'Fafa'],
+    aliases: { adek: 'Fafa' } };
+  assert.equal(
+    parseMessage('uang saku untuk adek 20rb', ctxFafa).targetName, 'Fafa');
+  assert.equal(
+    parseMessage('jajan fafa 10rb', ctxFafa).targetName, 'Fafa');
+});
+
 test('kategori custom keluarga dicocokkan namanya', () => {
   const r = parse('arisan 100rb', {
     customCategories: [{ id: 'cat-1', name: 'Arisan', type: 'expense' }],

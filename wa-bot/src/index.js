@@ -110,9 +110,14 @@ async function handleText(sock, jid, number, senderName, text, messageId) {
     return reply('Maaf, nama Anda belum terdaftar di keluarga. Hubungi Arkan ya.');
   }
 
+  // Profil anak bisa bernama lain (mis. Fafa); "adek" tetap dikenali.
+  const child = fam.members.find((m) => m.role === 'child');
   const parsed = parseMessage(text, {
     senderName,
     memberNames: fam.members.map((m) => m.name),
+    aliases: child && child.name.toLowerCase() !== 'adek'
+      ? { adek: child.name }
+      : {},
     customCategories: fam.customCategories,
   });
   if (!parsed.ok) return reply(parsed.reason);
