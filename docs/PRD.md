@@ -7,8 +7,11 @@ fitur dan saldo awal per jenis uang (Tunai/E-wallet/Bank). Versi
 1.1.1 mengganti tur halaman menjadi tur sorot di layar asli (tombol
 catat, form pengeluaran/pemasukan, transfer, Riwayat, Laporan,
 Keluarga, contoh chat WhatsApp, lalu halaman isi saldo asli; tanpa
-menyuruh mencoba) dan bot WhatsApp mendapat lapisan AI untuk
-pertanyaan bebas, dengan mencatat tetap parser + konfirmasi YA. Dokumen ini adalah
+menyuruh mencoba). Bot WhatsApp template pintar kata kunci tanpa AI
+(saldo, ringkasan, transaksi terakhir, cara catat/transfer, saldo
+awal, tur, bantuan) menjawab dari data asli; lapisan AI Gemini ada di
+kode tetapi belum hidup karena wilayah IP VPS ditolak dan Arkan
+memilih tidak billing dulu. Mencatat tetap parser + konfirmasi YA. Dokumen ini adalah
 sumber kebenaran kebutuhan produk; perubahan keputusan dicatat di sini.
 
 ## 1. Tujuan

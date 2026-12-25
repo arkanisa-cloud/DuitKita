@@ -1,1 +1,19 @@
-{"dependencies": {"@whiskeysockets/baileys": "^7.3.0", "firebase-admin": "^14.7.0", "qrcode": "^1.5.4"}, "description": "Bot WhatsApp DuitKita: catat transaksi keluarga lewat chat (Baileys).", "engines": {"node": ">=22"}, "name": "duitkita-wa-bot", "private": true, "scripts": {"start": "node src/index.js", "test": "node --test src/parser.test.js src/ai.test.js"}, "type": "module", "version": "0.1.0"}
+{
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.3.0",
+    "firebase-admin": "^14.7.0",
+    "qrcode": "^1.5.4"
+  },
+  "description": "Bot WhatsApp DuitKita: catat transaksi keluarga lewat chat (Baileys).",
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "duitkita-wa-bot",
+  "private": true,
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test src/parser.test.js src/ai.test.js src/intents.test.js"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

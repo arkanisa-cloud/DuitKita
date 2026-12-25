@@ -53,40 +53,56 @@ export function systemPrompt(senderName) {
   ].join('\n');
 }
 
-// Ringkasan kecil untuk konteks AI. transactions: dokumen mentah
-// Firestore { amount, type, categoryId, title, forMemberId,
-// fromMemberId, toMemberId, date (Date|Timestamp), note }.
-export function buildContext({ members, transactions, customCategories,
-  now = new Date() }) {
-  const nameOf = (id) => members.find((m) => m.id === id)?.name ?? '?';
+// Ringkasan data keluarga dari dokumen mentah Firestore
+// { amount, type, categoryId, title, forMemberId, fromMemberId,
+// toMemberId, date (Date|Timestamp), note }. Dipakai konteks AI dan
+// jawaban template pintar (intents.js).
+export function summarize({ members, transactions, now = new Date() }) {
   const balances = new Map(members.map((m) => [m.id, m.openingBalance || 0]));
   let monthIn = 0;
   let monthOut = 0;
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const byCategory = new Map();
   const dated = transactions.map((t) => ({
     ...t,
+    amount: Math.round(t.amount || 0),
     when: t.date?.toDate ? t.date.toDate() : new Date(t.date),
   })).sort((a, b) => b.when - a.when);
   for (const t of dated) {
-    const amount = Math.round(t.amount || 0);
     if (t.type === 'transfer') {
       if (balances.has(t.fromMemberId)) {
-        balances.set(t.fromMemberId, balances.get(t.fromMemberId) - amount);
+        balances.set(t.fromMemberId, balances.get(t.fromMemberId) - t.amount);
       }
       if (balances.has(t.toMemberId)) {
-        balances.set(t.toMemberId, balances.get(t.toMemberId) + amount);
+        balances.set(t.toMemberId, balances.get(t.toMemberId) + t.amount);
       }
       continue;
     }
-    const delta = t.type === 'income' ? amount : -amount;
+    const delta = t.type === 'income' ? t.amount : -t.amount;
     if (balances.has(t.forMemberId)) {
       balances.set(t.forMemberId, balances.get(t.forMemberId) + delta);
     }
     if (t.when >= monthStart) {
-      if (t.type === 'income') monthIn += amount;
-      else monthOut += amount;
+      if (t.type === 'income') monthIn += t.amount;
+      else {
+        monthOut += t.amount;
+        const name = t.title || 'Lainnya';
+        byCategory.set(name, (byCategory.get(name) || 0) + t.amount);
+      }
     }
   }
+  const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1])[0];
+  return {
+    balances, monthIn, monthOut, dated,
+    topCategory: top ? { name: top[0], amount: top[1] } : null,
+  };
+}
+
+export function buildContext({ members, transactions, customCategories,
+  now = new Date() }) {
+  const nameOf = (id) => members.find((m) => m.id === id)?.name ?? '?';
+  const { balances, monthIn, monthOut, dated } =
+    summarize({ members, transactions, now });
   const lines = [
     'Konteks data keluarga saat ini:',
     'Anggota: ' + members.map((m) => `${m.name} (${m.role})`).join(', '),

@@ -13,7 +13,9 @@ import makeWASocket, {
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { parseMessage } from './parser.js';
-import { askGemini, buildContext, validateDraft } from './ai.js';
+import { askGemini, buildContext, summarize, validateDraft } from './ai.js';
+import { answerIntent, detectIntent, helpText, unknownText }
+  from './intents.js';
 
 const AUTH_DIR = process.env.AUTH_DIR || './auth';
 const FAMILY_ID = process.env.FAMILY_ID || '';
@@ -27,17 +29,9 @@ const ALLOWLIST = new Map(
   }).filter(([number, name]) => number && name),
 );
 
-const HELP = [
-  'Halo! Saya bot DuitKita. Kirim catatan seperti:',
-  '• belanja dapur 50rb',
-  '• gaji masuk 8,5jt',
-  '• uang saku untuk adek 20rb',
-  'Catatan hanya untuk diri sendiri atau adek.',
-  'Saya balas ringkasannya; balas YA untuk simpan, BATAL untuk batal.',
-  '',
-  'Boleh juga tanya bebas, misalnya "saldo Mama berapa" atau',
-  '"gimana cara transfer".',
-].join('\n');
+// Jawaban bebas sekarang template pintar kata kunci (intents.js).
+// Lapisan Gemini hanya jalan bila AI_ENABLED=1; dari IP VPS ini
+// panggilan Gemini ditolak wilayah, jadi bawaan mati.
 
 const rupiah = (n) => `Rp${new Intl.NumberFormat('id-ID').format(n)}`;
 
@@ -85,8 +79,6 @@ async function loadFamily() {
   };
 }
 
-// Hak peran sama seperti aplikasi: parent semua anggota; sibling (Kakak)
-// hanya dirinya dan anggota role child (Adek).
 // Aturan sama seperti aplikasi: semua peran hanya untuk diri
 // sendiri dan child, termasuk orang tua.
 function allowed(sender, target) {
@@ -97,7 +89,9 @@ async function handleText(sock, jid, number, senderName, text, messageId) {
   const reply = (msg) => sock.sendMessage(jid, { text: msg });
   const command = text.trim().toLowerCase();
 
-  if (['bantuan', 'help', 'menu'].includes(command)) return reply(HELP);
+  if (['bantuan', 'help', 'menu'].includes(command)) {
+    return reply(helpText(senderName));
+  }
   if (command === 'batal') {
     drafts.delete(number);
     return reply('Dibatalkan. Tidak ada yang dicatat.');
@@ -151,39 +145,62 @@ async function handleText(sock, jid, number, senderName, text, messageId) {
     });
   }
 
-  // Parser tidak yakin: serahkan ke AI. AI hanya menjawab/mengusulkan;
-  // draft usulannya tetap melewati validasi + konfirmasi YA yang sama.
-  try {
+  // Bukan transaksi yang parser yakini: intent kata kunci dulu
+  // (saldo, ringkasan, panduan, sapaan), dijawab dari data asli.
+  const intent = detectIntent(text);
+  const loadSummary = async () => {
     const txSnap = await fam.family.collection('transactions').get();
-    const contextText = buildContext({
-      members: fam.members,
+    return {
       transactions: txSnap.docs.map((d) => d.data()),
-      customCategories: fam.customCategories,
-    });
-    const { reply: aiReply, draft } = await askGemini({
-      apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL || undefined,
-      senderName,
-      contextText,
-      history: historyOf(number),
-      userText: text.trim(),
-    });
-    remember(number, 'user', text.trim());
-    remember(number, 'bot', aiReply);
-    const valid = validateDraft(draft, {
-      sender, members: fam.members,
-      customCategories: fam.customCategories, allowed,
-    });
-    if (!valid) return reply(aiReply || HELP);
-    const intro = aiReply ? `${aiReply}\n\n` : '';
-    return offerDraft(reply, {
-      number, parsed: valid, sender, target: valid.target, fam, text,
-      messageId, intro,
-    });
-  } catch (e) {
-    console.error('AI tidak tersedia, pakai bantuan template:', e.message);
-    return reply(HELP);
+    };
+  };
+  if (intent) {
+    const needsData = ['saldo', 'ringkasan', 'terakhir'].includes(intent);
+    const summary = needsData
+      ? summarize({ members: fam.members, ...(await loadSummary()) })
+      : null;
+    return reply(answerIntent(intent,
+      { senderName, members: fam.members, summary, text }));
   }
+
+  // Mirip transaksi tapi parser gagal (ada nominal): alasan parser
+  // lebih membantu daripada daftar perintah.
+  if (/\d/.test(text) && parsed.reason) return reply(parsed.reason);
+
+  // Jalur AI masa depan, hanya bila diaktifkan eksplisit. AI hanya
+  // menjawab/mengusulkan; draft tetap validasi + konfirmasi YA sama.
+  if (process.env.AI_ENABLED === '1') {
+    try {
+      const { transactions } = await loadSummary();
+      const contextText = buildContext({
+        members: fam.members, transactions,
+        customCategories: fam.customCategories,
+      });
+      const { reply: aiReply, draft } = await askGemini({
+        apiKey: process.env.GEMINI_API_KEY,
+        model: process.env.GEMINI_MODEL || undefined,
+        senderName,
+        contextText,
+        history: historyOf(number),
+        userText: text.trim(),
+      });
+      remember(number, 'user', text.trim());
+      remember(number, 'bot', aiReply);
+      const valid = validateDraft(draft, {
+        sender, members: fam.members,
+        customCategories: fam.customCategories, allowed,
+      });
+      if (!valid) return reply(aiReply || unknownText());
+      const intro = aiReply ? `${aiReply}\n\n` : '';
+      return offerDraft(reply, {
+        number, parsed: valid, sender, target: valid.target, fam, text,
+        messageId, intro,
+      });
+    } catch (e) {
+      console.error('AI tidak tersedia, pakai template pintar:', e.message);
+    }
+  }
+  return reply(unknownText());
 }
 
 function offerDraft(reply, { number, parsed, sender, target, fam, text,
