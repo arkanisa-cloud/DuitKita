@@ -5,6 +5,7 @@
 // (allowlist "62812...:Papa,62813...:Mama,62814...:Kakak"), FAMILY_ID,
 // GOOGLE_APPLICATION_CREDENTIALS (kunci service account), AUTH_DIR.
 import { createHash } from 'node:crypto';
+import QRCode from 'qrcode';
 import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
@@ -189,9 +190,13 @@ async function start() {
 
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-    if (qr && !BOT_NUMBER) {
-      console.log('Belum terhubung. Isi WA_BOT_NUMBER lalu jalankan ulang ' +
-        'untuk pairing code.');
+    if (qr) {
+      // QR ditulis ke file supaya bisa diambil dan dipindai dari HP bot,
+      // cadangan bila pairing code kena batas WhatsApp. QR berganti
+      // berkala, jadi file ini selalu yang terbaru.
+      QRCode.toFile(`${AUTH_DIR}/qr.png`, qr, { width: 512 })
+        .then(() => console.log('QR pairing diperbarui: auth/qr.png'))
+        .catch((e) => console.error('gagal menulis QR:', e.message));
     }
     if (connection === 'open') console.log('Terhubung ke WhatsApp.');
     if (connection === 'close') {
@@ -209,7 +214,10 @@ async function start() {
     }
   });
 
-  if (!state.creds.registered && BOT_NUMBER && !pairingRequested) {
+  // Bawaan pairing lewat QR (auth/qr.png). Kode pairing hanya bila
+  // WA_PAIRING=code, karena memintanya berulang kena batas WhatsApp.
+  if (!state.creds.registered && BOT_NUMBER && !pairingRequested &&
+      process.env.WA_PAIRING === 'code') {
     pairingRequested = true;
     // Pairing code: masukkan di WhatsApp nomor bot
     // (Perangkat tertaut > Tautkan dengan nomor telepon).
