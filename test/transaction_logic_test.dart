@@ -11,6 +11,7 @@ MemberModel member(
   MemberRole role, {
   String? userId,
   int openingBalance = 0,
+  Map<String, int> openingBalances = const {},
 }) {
   return MemberModel(
     id: id,
@@ -19,6 +20,7 @@ MemberModel member(
     color: '#1565C0',
     userId: userId,
     openingBalance: openingBalance,
+    openingBalances: openingBalances,
   );
 }
 
@@ -96,12 +98,23 @@ void main() {
       );
     });
 
-    test('Papa bisa semua', () {
-      expect(recordableMembers(papaUser, members).length, 3);
+    test('Papa pun hanya dirinya dan Adek', () {
+      expect(recordableMembers(papaUser, members).map((m) => m.id), [
+        'papa',
+        'adek',
+      ]);
       expect(
         canModifyTransaction(
           papaUser,
           tx(id: 'a', forMemberId: 'kakak'),
+          members,
+        ),
+        isFalse,
+      );
+      expect(
+        canModifyTransaction(
+          papaUser,
+          tx(id: 'b', forMemberId: 'adek'),
           members,
         ),
         isTrue,
@@ -262,14 +275,58 @@ void main() {
       expect(memberBalance(adekAwal, [belanja, transfer]), 350000);
     });
 
-    test('hak transfer Kakak hanya dirinya dan Adek', () {
+    test('transfer hanya dari diri sendiri, ke siapa pun', () {
       expect(canTransfer(kakakUser, kakak, adek), isTrue);
-      expect(canTransfer(kakakUser, adek, kakak), isTrue);
+      expect(canTransfer(kakakUser, kakak, papa), isTrue);
+      expect(canTransfer(kakakUser, adek, kakak), isFalse);
       expect(canTransfer(kakakUser, papa, adek), isFalse);
-      expect(canTransfer(kakakUser, kakak, papa), isFalse);
-      expect(canTransfer(papaUser, papa, adek), isTrue);
+      expect(canTransfer(papaUser, papa, kakak), isTrue);
       expect(canTransfer(papaUser, papa, papa), isFalse);
+      // Transfer Papa -> Adek hanya bisa diubah Papa, bukan Kakak.
       expect(canModifyTransaction(kakakUser, transfer, members), isFalse);
+      expect(canModifyTransaction(papaUser, transfer, members), isTrue);
+    });
+
+    test('rincian saldo per jenis uang', () {
+      final mama = member(
+        'mama',
+        'Mama',
+        MemberRole.parent,
+        openingBalance: 300000,
+        openingBalances: const {
+          'tunai': 100000,
+          'ewallet': 50000,
+          'bank': 150000,
+        },
+      );
+      final hasil = walletBalances(mama, [
+        tx(id: 'a', forMemberId: 'mama', wallet: 'Tunai', amount: 20000),
+        tx(
+          id: 'b',
+          forMemberId: 'mama',
+          wallet: 'E-wallet',
+          amount: 10000,
+          type: TransactionType.income,
+        ),
+        tx(id: 'c', forMemberId: 'mama', amount: 5000),
+        tx(id: 'd', forMemberId: 'papa', wallet: 'Bank', amount: 999000),
+        transfer,
+      ]);
+      expect(hasil, {
+        'tunai': 80000,
+        'ewallet': 60000,
+        'bank': 150000,
+        '': -5000,
+      });
+    });
+
+    test('saldo awal lama tanpa map dianggap Tunai', () {
+      final lama = member('x', 'X', MemberRole.parent, openingBalance: 75000);
+      expect(lama.effectiveOpeningBalances, {
+        'tunai': 75000,
+        'ewallet': 0,
+        'bank': 0,
+      });
     });
 
     test('filter anggota menangkap kedua ujung transfer', () {

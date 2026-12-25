@@ -291,7 +291,7 @@ class TransactionDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 Text(
                   isTransfer
-                      ? 'Kamu bisa mengubah transfer ini sesuai hakmu.'
+                      ? 'Kamu bisa mengubah transfer ini karena kamu pengirimnya.'
                       : owner?.id == user.memberId
                       ? 'Kamu bisa mengubah transaksi ini karena milikmu.'
                       : 'Kamu bisa mengubah transaksi ini karena milik ${owner?.name ?? 'keluarga'}.',
@@ -301,8 +301,8 @@ class TransactionDetailScreen extends ConsumerWidget {
               ] else
                 Text(
                   isTransfer
-                      ? 'Transfer ini melibatkan ${fromMember?.name ?? 'keluarga'} dan ${toMember?.name ?? 'keluarga'}. Hanya Papa dan Mama yang bisa mengubahnya.'
-                      : 'Transaksi ini milik ${owner?.name ?? 'keluarga'}. Hanya Papa dan Mama yang bisa mengubahnya.',
+                      ? 'Transfer ini dari ${fromMember?.name ?? 'keluarga'}. Hanya pengirimnya yang bisa mengubahnya.'
+                      : 'Transaksi ini milik ${owner?.name ?? 'keluarga'}. Hanya pemiliknya yang bisa mengubahnya.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13, color: DuitColors.muted),
                 ),

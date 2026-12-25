@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +6,7 @@ import '../../core/exceptions.dart';
 import '../../core/money.dart';
 import '../../core/offline_write.dart';
 import '../../core/transaction_logic.dart';
+import '../../models/member_model.dart';
 import '../../models/transaction_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -14,6 +14,7 @@ import '../../providers/transaction_provider.dart';
 import '../transactions/add_transaction_screen.dart';
 import '../transactions/transaction_detail_screen.dart';
 import 'edit_member_dialog.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../transactions/transaction_widgets.dart';
 
 /// Halaman satu anggota: saldo besar, ringkasan per bulan, transaksi
@@ -205,13 +206,13 @@ class MemberDetailScreen extends ConsumerWidget {
                                           ),
                                         ),
                                       ),
-                                      if (isParent)
+                                      if (user != null &&
+                                          canRecordFor(user, member))
                                         TextButton(
                                           onPressed: () => _editOpeningBalance(
                                             context,
                                             ref,
-                                            member.id,
-                                            member.openingBalance,
+                                            member,
                                           ),
                                           style: TextButton.styleFrom(
                                             foregroundColor: Colors.white,
@@ -227,6 +228,70 @@ class MemberDetailScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Uang di mana saja',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: DuitColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Builder(
+                      builder: (context) {
+                        final perJenis = walletBalances(member, transactions);
+                        final rows = <(String, int)>[
+                          ('Tunai', perJenis['tunai']!),
+                          ('E-wallet', perJenis['ewallet']!),
+                          ('Bank / ATM', perJenis['bank']!),
+                          if (perJenis['']! != 0)
+                            ('Belum dipilih', perJenis['']!),
+                        ];
+                        return DuitCard(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(
+                            children: [
+                              for (var i = 0; i < rows.length; i++) ...[
+                                if (i > 0)
+                                  const Divider(
+                                    height: 1,
+                                    color: DuitColors.divider,
+                                  ),
+                                Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 52,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          rows[i].$1,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            color: DuitColors.muted,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        formatRupiah(rows[i].$2),
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: DuitColors.ink,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
                     ),
                     const SizedBox(height: 20),
                     const Text(
@@ -402,45 +467,39 @@ class MemberDetailScreen extends ConsumerWidget {
   Future<void> _editOpeningBalance(
     BuildContext context,
     WidgetRef ref,
-    String memberId,
-    int current,
+    MemberModel member,
   ) async {
-    final controller = TextEditingController(
-      text: current == 0 ? '' : current.toString(),
-    );
+    var values = member.effectiveOpeningBalances;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Saldo awal'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Titik mulai saldo anggota ini. Tidak dihitung pemasukan '
-              'bulan ini.',
-              style: TextStyle(fontSize: 14, color: DuitColors.muted),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Saldo awal (Rp)',
-                hintText: '0',
-                border: OutlineInputBorder(),
+        title: Text('Uang ${member.name} saat ini'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Titik mulai saldo. Tidak dihitung pemasukan bulan ini.',
+                style: TextStyle(fontSize: 14, color: DuitColors.muted),
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+              OpeningBalancesForm(
+                initial: values,
+                onChanged: (v) => values = v,
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(minimumSize: const Size(80, 52)),
             child: const Text('Batal'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(minimumSize: const Size(120, 52)),
             child: const Text('Simpan'),
           ),
         ],
@@ -449,13 +508,17 @@ class MemberDetailScreen extends ConsumerWidget {
     if (saved != true || !context.mounted) return;
     final user = ref.read(currentUserDocProvider).value;
     if (user?.familyId == null) return;
+    final opening = {for (final key in walletKeys) key: values[key] ?? 0};
     try {
       final synced = await ref
           .read(memberServiceProvider)
           .updateMember(
             familyId: user!.familyId!,
-            memberId: memberId,
-            data: {'openingBalance': int.tryParse(controller.text) ?? 0},
+            memberId: member.id,
+            data: {
+              'openingBalances': opening,
+              'openingBalance': opening.values.fold(0, (a, b) => a + b),
+            },
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

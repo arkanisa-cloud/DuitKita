@@ -114,21 +114,41 @@ test('Kakak melihat semua, tapi hanya mengubah miliknya dan Adek', async () => {
     tx('adek', { createdBy: 'uid-kakak', createdByMemberId: 'kakak' })));
 });
 
-test('transfer Kakak hanya antara dirinya dan Adek', async () => {
+test('transfer hanya dari diri sendiri, ke siapa pun', async () => {
   const db = kakak();
-  const transfer = (from, to) => tx(from, {
+  const transfer = (from, to, uid = 'uid-kakak') => tx(from, {
     title: 'Transfer', type: 'transfer', categoryId: '',
-    fromMemberId: from, toMemberId: to, createdBy: 'uid-kakak',
+    fromMemberId: from, toMemberId: to, createdBy: uid,
   });
-  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tr-1`), transfer('kakak', 'papa')));
+  // Kakak -> Papa boleh (dari diri sendiri), atas nama Papa tidak.
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/transactions/tr-1`), transfer('kakak', 'papa')));
   await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tr-2`), transfer('papa', 'adek')));
   await assertSucceeds(setDoc(doc(db, `families/${FAM}/transactions/tr-3`), transfer('kakak', 'adek')));
-  await assertFails(deleteDoc(doc(db, `families/${FAM}/transactions/tx-transfer`)));
+  // Transfer sendiri boleh dihapus pengirimnya.
+  await assertSucceeds(deleteDoc(doc(db, `families/${FAM}/transactions/tx-transfer`)));
+  // Papa -> Kakak boleh; Papa membuat transfer atas nama Mama ditolak.
+  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/transactions/tr-4`),
+    transfer('papa', 'kakak', 'uid-papa')));
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/transactions/tr-5`),
+    transfer('mama', 'kakak', 'uid-papa')));
 });
 
-test('Papa bisa mengubah semua transaksi; nominal tidak sah ditolak', async () => {
+test('Papa pun hanya dirinya dan Adek; nominal tidak sah ditolak', async () => {
   const db = papa();
-  await assertSucceeds(updateDoc(doc(db, `families/${FAM}/transactions/tx-kakak`), { amount: 1 }));
+  // Membuat untuk Kakak ditolak, untuk diri sendiri dan Adek boleh.
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-untuk-kakak`),
+    tx('kakak')));
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/transactions/tx-untuk-papa`),
+    tx('papa')));
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/transactions/tx-untuk-adek`),
+    tx('adek')));
+  // Ubah/hapus transaksi Kakak ditolak.
+  await assertFails(updateDoc(doc(db, `families/${FAM}/transactions/tx-kakak`), { amount: 1 }));
+  await assertFails(deleteDoc(doc(db, `families/${FAM}/transactions/tx-kakak`)));
+  await assertSucceeds(updateDoc(doc(db, `families/${FAM}/transactions/tx-papa`), { amount: 51000 }));
+  // createdBy tidak boleh mengaku orang lain.
+  await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-ngaku`),
+    tx('papa', { createdBy: 'uid-kakak' })));
   await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-nol`), tx('papa', { amount: 0 })));
   await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-neg`), tx('papa', { amount: -5000 })));
   await assertFails(setDoc(doc(db, `families/${FAM}/transactions/tx-des`), tx('papa', { amount: 5000.5 })));
@@ -159,7 +179,34 @@ test('anggota dan kategori: orang tua kelola anggota, Kakak kelola kategori', as
     openingBalance: 0, isActive: true,
   }));
   await assertFails(updateDoc(doc(papa(), `families/${FAM}/members/kakak`), { role: 'parent' }));
-  await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/adek`), { openingBalance: 20000 }));
+  // Saldo awal: diri sendiri dan child boleh, dewasa lain ditolak.
+  await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/adek`), {
+    openingBalance: 20000,
+    openingBalances: { tunai: 20000, ewallet: 0, bank: 0 },
+  }));
+  await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/papa`), {
+    openingBalance: 100000,
+    openingBalances: { tunai: 40000, ewallet: 10000, bank: 50000 },
+  }));
+  await assertFails(updateDoc(doc(papa(), `families/${FAM}/members/kakak`), {
+    openingBalance: 1, openingBalances: { tunai: 1, ewallet: 0, bank: 0 },
+  }));
+  await assertSucceeds(updateDoc(doc(kakak(), `families/${FAM}/members/kakak`), {
+    openingBalance: 5000, openingBalances: { tunai: 5000, ewallet: 0, bank: 0 },
+  }));
+  await assertFails(updateDoc(doc(kakak(), `families/${FAM}/members/papa`), {
+    openingBalance: 1, openingBalances: { tunai: 1, ewallet: 0, bank: 0 },
+  }));
+  // Map yang jumlahnya tidak sama total, atau menyelundupkan nama, ditolak.
+  await assertFails(updateDoc(doc(kakak(), `families/${FAM}/members/kakak`), {
+    openingBalance: 9999, openingBalances: { tunai: 1, ewallet: 0, bank: 0 },
+  }));
+  await assertFails(updateDoc(doc(kakak(), `families/${FAM}/members/kakak`), {
+    openingBalance: 5000, name: 'Nama Baru',
+  }));
+  // Nama/warna tetap orang tua saja.
+  await assertFails(updateDoc(doc(kakak(), `families/${FAM}/members/kakak`), { name: 'X' }));
+  await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/kakak`), { name: 'Kakak' }));
   await assertFails(deleteDoc(doc(papa(), `families/${FAM}/members/adek`)));
   await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/categories/hobi`), {
     name: 'Hobi', type: 'expense', icon: 'star', color: '#607D8B',

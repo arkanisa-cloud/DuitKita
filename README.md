@@ -33,10 +33,11 @@ karena membuka aplikasi untuk setiap transaksi kecil terasa merepotkan,
 dan ringkasannya tidak terlihat per anggota.
 
 ### Pengguna
-- **Papa dan Mama** (`parent`): akses penuh, membuat keluarga, mengelola
-  anggota dan kategori.
+- **Papa dan Mama** (`parent`): membuat keluarga, mengelola anggota dan
+  kategori; mencatat/mengubah hanya untuk dirinya dan Adek.
 - **Arkan** (`sibling`): mencatat/mengubah transaksi untuk dirinya dan
-  Adek; boleh melihat semua transaksi keluarga.
+  Adek; boleh melihat semua transaksi keluarga. Transfer untuk semua
+  peran hanya dari diri sendiri.
 - **Adek** (`child`, kelas 4 SD): profil tanpa akun, transaksinya dicatat
   anggota lain.
 - Nama ditampilkan dengan panggilan: Papa, Mama, Kakak, Adek.

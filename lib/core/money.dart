@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 /// Nominal uang DuitKita selalu bilangan bulat rupiah, tidak pernah desimal.
@@ -17,4 +18,34 @@ int? parseRupiah(String input) {
   final value = int.tryParse(digits);
   if (value == null || value <= 0) return null;
   return value;
+}
+
+/// "50000" -> "50.000" untuk isian nominal.
+String formatThousands(int value) {
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
+}
+
+/// Nominal selalu tampil "Rp 50.000" saat diketik.
+class ThousandsInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return const TextEditingValue();
+    final value = int.tryParse(digits);
+    if (value == null) return oldValue;
+    final formatted = 'Rp ${formatThousands(value)}';
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
 }

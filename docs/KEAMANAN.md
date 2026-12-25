@@ -7,9 +7,11 @@ mungkin.
 
 - Data terisolasi per keluarga: hanya anggota keluarga itu yang bisa
   membaca dan menulis datanya.
-- Hak catat/ubah mengikuti peran: `parent` akses penuh; `sibling` hanya
-  untuk dirinya dan anggota `child`; semua anggota login boleh melihat
-  semua transaksi keluarga. Tidak ada transaksi pribadi.
+- Hak catat/ubah sama untuk semua peran (25 Des 2026): hanya untuk
+  dirinya dan anggota `child`, termasuk `parent`. Transfer hanya dari
+  diri sendiri; saldo awal hanya diri sendiri dan `child`; nama/warna
+  anggota dan kode undangan tetap `parent`. Semua anggota login boleh
+  melihat semua transaksi keluarga. Tidak ada transaksi pribadi.
 - Kode undangan tidak boleh bisa dibaca bebas oleh semua user login
   (kondisi sekarang perlu diketatkan), masa berlaku pendek, sekali pakai.
 - Karena proyek Firebase uji dan asli adalah proyek yang sama, perubahan

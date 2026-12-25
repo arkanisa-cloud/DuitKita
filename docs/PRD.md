@@ -1,6 +1,9 @@
 # PRD — DuitKita Versi 1
 
-Keputusan produk disepakati Arkan pada 23 Desember 2026. Dokumen ini adalah
+Keputusan produk disepakati Arkan pada 23 Desember 2026; hak catat
+sempit (semua peran hanya diri sendiri + child, transfer dari diri
+sendiri) diputuskan 25 Desember 2026 untuk versi 1.1.0, bersama tur
+fitur dan saldo awal per jenis uang (Tunai/E-wallet/Bank). Dokumen ini adalah
 sumber kebenaran kebutuhan produk; perubahan keputusan dicatat di sini.
 
 ## 1. Tujuan
@@ -16,8 +19,10 @@ dipakai keluarga. Pencatatan lewat WhatsApp adalah fase 2.
 | Lihat semua transaksi keluarga | Ya | Ya | Tidak login |
 | Catat untuk diri sendiri | Ya | Ya | Dicatat orang lain |
 | Catat untuk Adek | Ya | Ya | — |
-| Catat untuk anggota dewasa lain | Ya | Tidak | — |
-| Ubah/hapus transaksi | Semua | Milik sendiri + Adek | — |
+| Catat untuk anggota dewasa lain | Tidak | Tidak | — |
+| Ubah/hapus transaksi | Milik sendiri + Adek | Milik sendiri + Adek | — |
+| Transfer | Dari diri sendiri ke siapa pun | Dari diri sendiri ke siapa pun | — |
+| Ubah saldo awal | Diri sendiri + Adek | Diri sendiri + Adek | — |
 | Kelola anggota & kode undangan | Ya | Tidak | — |
 | Kelola kategori | Ya | Ya | — |
 

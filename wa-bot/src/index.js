@@ -31,6 +31,7 @@ const HELP = [
   '• belanja dapur 50rb',
   '• gaji masuk 8,5jt',
   '• uang saku untuk adek 20rb',
+  'Catatan hanya untuk diri sendiri atau adek.',
   'Saya balas ringkasannya; balas YA untuk simpan, BATAL untuk batal.',
 ].join('\n');
 
@@ -66,12 +67,10 @@ async function loadFamily() {
 
 // Hak peran sama seperti aplikasi: parent semua anggota; sibling (Kakak)
 // hanya dirinya dan anggota role child (Adek).
+// Aturan sama seperti aplikasi: semua peran hanya untuk diri
+// sendiri dan child, termasuk orang tua.
 function allowed(sender, target) {
-  if (sender.role === 'parent') return true;
-  if (sender.role === 'sibling') {
-    return target.id === sender.id || target.role === 'child';
-  }
-  return false;
+  return target.id === sender.id || target.role === 'child';
 }
 
 async function handleText(sock, jid, number, senderName, text, messageId) {
