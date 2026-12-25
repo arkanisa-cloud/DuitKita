@@ -27,6 +27,18 @@ mungkin.
 - Kunci service account, token gateway, dan rahasia lain tidak pernah
   masuk repositori atau chat.
 
+## Bot WhatsApp Multi-Keluarga
+
+- Kode daftar bot hanya tersimpan sebagai hash SHA-256, berlaku
+  maks 1 hari, sekali pakai; percobaan salah dibatasi per nomor dan
+  jawaban gagal generik. Orang tua membuat kode/cabut untuk semua
+  anggota dewasa, Kakak hanya dirinya, child tidak punya bot.
+- Bot mencari pengirim di waLinks lintas keluarga dan hanya
+  membaca/menulis keluarga pengirim itu. Anggota keluarga lain tidak
+  bisa membaca waLinks/kode keluarga ini (Firestore Rules).
+- Nomor yang dicabut ditandai revoked dan tidak hidup lagi dari
+  allowlist env lama.
+
 ## Batas Persetujuan
 
 Tanpa persetujuan eksplisit pemilik: tidak deploy, tidak menghubungi

@@ -18,6 +18,7 @@ import '../settings/category_settings_screen.dart';
 import '../settings/profile_screen.dart';
 import '../../services/invite_service.dart';
 import 'edit_member_dialog.dart';
+import 'wa_bot_screen.dart';
 import 'member_detail_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../onboarding/spotlight_tour.dart';
@@ -625,6 +626,27 @@ class MembersScreen extends ConsumerWidget {
                               parentOnly: isBootstrapCreator,
                             )
                           : null,
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 66,
+                      color: DuitColors.divider,
+                    ),
+                    _MenuRow(
+                      icon: DuitIconKind.mail,
+                      title: 'Bot WhatsApp',
+                      subtitle: 'Hubungkan nomor untuk catat lewat chat',
+                      onTap: userDoc == null
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => WaBotScreen(
+                                  user: userDoc,
+                                  members: members,
+                                ),
+                              ),
+                            ),
                     ),
                     const Divider(
                       height: 1,

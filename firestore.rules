@@ -390,6 +390,55 @@ service cloud.firestore {
 
         allow delete: if isParentOf(familyId) || isBootstrapCreator(familyId);
       }
+
+      // Pendaftaran mandiri bot WhatsApp: orang tua mengelola semua
+      // anggota dewasa, Kakak hanya dirinya. Child tidak punya bot.
+      function canManageWa(memberId) {
+        return isMemberOf(familyId)
+          && memberExists(familyId, memberId)
+          && get(memberPath(familyId, memberId)).data.get('role', null)
+               in ['parent', 'sibling']
+          && (isParentOf(familyId)
+              || memberId == myData().get('memberId', null));
+      }
+
+      // ─── waLinkCodes/{codeHash} ───────────────
+      // Id dokumen adalah hash SHA-256 kode 8 karakter, kode polos
+      // tidak pernah tersimpan. Bot (service account) membaca dan
+      // menandai terpakai melewati rules ini.
+      match /waLinkCodes/{codeHash} {
+        allow get, list: if isMemberOf(familyId);
+
+        allow create: if codeHash.size() == 64
+          && request.resource.data.get('codeHash', null) == codeHash
+          && request.resource.data.get('familyId', null) == familyId
+          && canManageWa(request.resource.data.get('memberId', null))
+          && request.resource.data.get('createdBy', null) == request.auth.uid
+          && request.resource.data.get('usedAt', 'x') == null
+          && request.resource.data.get('expiresAt', request.time) is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt
+               <= request.time + duration.value(1, 'd');
+
+        // Kode tidak diubah dari aplikasi; bot menandai terpakai.
+        allow update: if false;
+        allow delete: if canManageWa(resource.data.get('memberId', null));
+      }
+
+      // ─── waLinks/{memberId} ───────────────────
+      // Ditulis bot saat "daftar KODE" berhasil. Aplikasi hanya
+      // membaca status dan mencabut (revoked true, bukan dihapus,
+      // supaya nomor lama tidak hidup lagi dari daftar izin server).
+      match /waLinks/{memberId} {
+        allow get, list: if isMemberOf(familyId);
+        allow create: if false;
+        allow update: if canManageWa(memberId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['revoked'])
+          && request.resource.data.get('revoked', false) == true;
+        // Tidak dihapus: penanda revoked harus tetap ada.
+        allow delete: if false;
+      }
     }
   }
 }

@@ -11,7 +11,13 @@ menyuruh mencoba). Bot WhatsApp template pintar kata kunci tanpa AI
 (saldo, ringkasan, transaksi terakhir, cara catat/transfer, saldo
 awal, tur, bantuan) menjawab dari data asli; lapisan AI Gemini ada di
 kode tetapi belum hidup karena wilayah IP VPS ditolak dan Arkan
-memilih tidak billing dulu. Mencatat tetap parser + konfirmasi YA. Dokumen ini adalah
+memilih tidak billing dulu. Mencatat tetap parser + konfirmasi YA.
+Versi 1.2.0 menambah pendaftaran mandiri bot multi-keluarga: keluarga
+baru membuat keluarganya di aplikasi, membuat kode di Keluarga > Bot
+WhatsApp, mengirim "daftar KODE" ke nomor bot yang sama, dan bot
+melayaninya dengan data keluarganya sendiri; isolasi antar-keluarga
+ditegakkan rules dan pencarian pengirim lintas keluarga di bot.
+Dokumen ini adalah
 sumber kebenaran kebutuhan produk; perubahan keputusan dicatat di sini.
 
 ## 1. Tujuan

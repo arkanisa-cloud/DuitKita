@@ -8,6 +8,8 @@ class FirestorePaths {
   static const String transactions = 'transactions';
   static const String categories = 'categories';
   static const String invites = 'invites';
+  static const String waLinkCodes = 'waLinkCodes';
+  static const String waLinks = 'waLinks';
 }
 
 /// Default member colors for new members.

@@ -11,8 +11,25 @@ bot hanya membuka koneksi keluar ke WhatsApp dan Firestore.
 
 Hak sama seperti aplikasi dan ditegakkan di server: semua peran,
 termasuk Papa/Mama, hanya mencatat untuk dirinya dan Adek.
-Nomor yang tidak ada di allowlist diabaikan diam-diam. Pesan grup,
-status, dan pesan dari nomor bot sendiri diabaikan.
+Satu nomor bot melayani banyak keluarga: pengirim dikenali dari
+tautan nomornya (waLinks lintas keluarga), dan semua baca/tulis
+memakai data keluarga pengirim itu saja. Nomor asing diabaikan
+diam-diam, kecuali perintah pendaftaran. Pesan grup, status, dan
+pesan dari nomor bot sendiri diabaikan.
+
+## Pendaftaran mandiri (multi-keluarga)
+
+Keluarga baru memasang aplikasi, membuat keluarganya sendiri, lalu
+di menu Keluarga > Bot WhatsApp membuat kode untuk profilnya dan
+mengirim `daftar KODE` ke nomor bot yang sama. Kode 8 karakter
+berlaku 1 hari, sekali pakai, hanya tersimpan sebagai hash SHA-256;
+percobaan kode salah dibatasi per nomor dan jawabannya generik.
+Nomor terikat ke profil itu; mendaftar ulang mengganti nomor lama,
+satu nomor hanya untuk satu anggota. Orang tua mengelola semua
+anggota dewasa, Kakak hanya dirinya, child tidak punya bot. Cabut
+dari aplikasi menandai tautan revoked dan nomor itu berhenti
+dilayani. Allowlist env lama tetap cadangan/seed untuk keluarga
+FAMILY_ID supaya yang sudah jalan tidak putus.
 
 Di luar mencatat, bot template pintar kata kunci (tanpa AI) menjawab
 dari data asli: `saldo` (atau `saldo mama`), `ringkasan` bulan ini,
@@ -34,8 +51,8 @@ Salin `.env.example` menjadi `.env` lalu isi:
 | Env | Isi |
 | --- | --- |
 | `WA_BOT_NUMBER` | Nomor WhatsApp khusus bot, format internasional tanpa `+` (mis. `62812...`). Dipakai untuk pairing code. |
-| `WA_NUMBERS` | Allowlist pengirim: `62812...:Papa,62813...:Mama,62814...:Kakak`. Nama harus persis nama anggota di aplikasi. |
-| `FAMILY_ID` | ID dokumen keluarga asli di Firestore (`families/{FAMILY_ID}`). |
+| `WA_NUMBERS` | Allowlist cadangan/seed keluarga FAMILY_ID: `62812...:Papa,62813...:Mama,62814...:Kakak`. Keluarga lain mendaftar mandiri pakai kode dari aplikasi. |
+| `FAMILY_ID` | ID keluarga pemilik bot untuk seed allowlist env. Keluarga lain dikenali dari tautan kodenya. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Path kunci JSON service account terbatas (role Cloud Datastore User saja). |
 | `AUTH_DIR` | Folder sesi WhatsApp hasil pairing (bawaan `./auth`). |
 | `GEMINI_API_KEY` | Kunci Gemini untuk lapisan AI masa depan (opsional). Jangan masuk repo/chat. |

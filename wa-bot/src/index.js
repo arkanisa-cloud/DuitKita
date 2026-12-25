@@ -16,6 +16,10 @@ import { parseMessage } from './parser.js';
 import { askGemini, buildContext, summarize, validateDraft } from './ai.js';
 import { answerIntent, detectIntent, helpText, unknownText }
   from './intents.js';
+import {
+  codeHash, parseDaftar, validLinkCode, resolveSender, seedPlan, pickLink,
+  createAttemptLimiter,
+} from './links.js';
 
 const AUTH_DIR = process.env.AUTH_DIR || './auth';
 const FAMILY_ID = process.env.FAMILY_ID || '';
@@ -63,20 +67,137 @@ function firestore() {
   return db;
 }
 
-async function loadFamily() {
-  const family = firestore().collection('families').doc(FAMILY_ID);
-  const [members, categories] = await Promise.all([
+async function loadFamily(familyId = FAMILY_ID) {
+  const family = firestore().collection('families').doc(familyId);
+  const [members, categories, links] = await Promise.all([
     family.collection('members').get(),
     family.collection('categories').get(),
+    family.collection('waLinks').get(),
   ]);
   return {
     family,
+    familyId,
     members: members.docs.map((d) => ({ id: d.id, ...d.data() }))
       .filter((m) => m.isActive !== false),
     customCategories: categories.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((c) => !c.isSystem && !c.isArchived),
+    links: links.docs.map((d) => ({ memberId: d.id, ...d.data() })),
   };
+}
+
+// Seed tautan dari allowlist env ke keluarga FAMILY_ID sekali per
+// proses, supaya status di aplikasi jujur dan keluarga lama tidak
+// putus. Penanda revoked tidak pernah ditimpa.
+let seeded = false;
+async function seedEnvLinks() {
+  if (seeded || !FAMILY_ID || ALLOWLIST.size === 0) return;
+  seeded = true;
+  try {
+    const fam = await loadFamily();
+    const plan = seedPlan({
+      allowlist: ALLOWLIST, members: fam.members, links: fam.links,
+    });
+    for (const { memberId, phone } of plan) {
+      await fam.family.collection('waLinks').doc(memberId).set({
+        phone, familyId: FAMILY_ID, revoked: false, source: 'env',
+        linkedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    if (plan.length) console.log(`Tautan bot awal terisi: ${plan.length}.`);
+  } catch (e) {
+    console.error('gagal seed tautan bot:', e.message);
+  }
+}
+
+// Pengirim dicari lintas keluarga di waLinks; satu nomor bot melayani
+// banyak keluarga, dan semua baca/tulis memakai keluarga pengirim.
+// Allowlist env hanya cadangan untuk keluarga FAMILY_ID.
+async function findSenderContext(number) {
+  const snap = await firestore().collectionGroup('waLinks')
+    .where('phone', '==', number).get();
+  const candidates = snap.docs.map((d) => ({
+    memberId: d.id,
+    familyId: d.data().familyId || d.ref.parent.parent.id,
+    ...d.data(),
+  }));
+  const active = pickLink(candidates);
+  if (active) {
+    const fam = await loadFamily(active.familyId);
+    const sender = fam.members.find((m) => m.id === active.memberId);
+    if (sender && sender.role !== 'child') return { fam, sender };
+    return null;
+  }
+  if (candidates.length) return null; // dicabut: jangan hidup dari env
+  if (!FAMILY_ID || !ALLOWLIST.has(number)) return null;
+  const fam = await loadFamily();
+  const sender = resolveSender({
+    number, links: fam.links, members: fam.members, allowlist: ALLOWLIST,
+  });
+  return sender ? { fam, sender } : null;
+}
+
+const daftarLimiter = createAttemptLimiter();
+const DAFTAR_GAGAL = 'Kode tidak dikenal atau sudah tidak berlaku. ' +
+  'Buat kode baru di aplikasi DuitKita, menu Keluarga > Bot WhatsApp, ' +
+  'lalu kirim lagi "daftar KODE".';
+
+async function handleDaftar(sock, jid, number, code) {
+  const reply = (msg) => sock.sendMessage(jid, { text: msg });
+  if (daftarLimiter.blocked(number)) {
+    return reply('Terlalu banyak percobaan kode. Tunggu 15 menit, ' +
+      'lalu coba lagi dengan kode baru dari aplikasi.');
+  }
+  const fail = () => {
+    daftarLimiter.record(number);
+    return reply(DAFTAR_GAGAL);
+  };
+  let snap;
+  try {
+    snap = await firestore().collectionGroup('waLinkCodes')
+      .where('codeHash', '==', codeHash(code)).limit(1).get();
+  } catch (e) {
+    console.error('gagal mencari kode daftar:', e.message);
+    return reply('Maaf, lagi ada gangguan. Coba lagi sebentar ya.');
+  }
+  if (snap.empty) return fail();
+  const codeDoc = snap.docs[0];
+  const data = codeDoc.data();
+  const familyId = data.familyId || codeDoc.ref.parent.parent.id;
+  const memberId = validLinkCode(data);
+  if (!memberId) return fail();
+  const fam = await loadFamily(familyId);
+  const member = fam.members.find((m) => m.id === memberId);
+  if (!member || member.role === 'child') return fail();
+
+  const batch = firestore().batch();
+  batch.set(fam.family.collection('waLinks').doc(memberId), {
+    phone: number, familyId, revoked: false, source: 'code',
+    linkedAt: FieldValue.serverTimestamp(),
+  });
+  batch.update(codeDoc.ref, { usedAt: FieldValue.serverTimestamp() });
+  // Satu nomor hanya untuk satu anggota: tautan lama nomor ini di
+  // keluarga mana pun dicabut.
+  const samePhone = await firestore().collectionGroup('waLinks')
+    .where('phone', '==', number).get();
+  for (const doc of samePhone.docs) {
+    if (doc.ref.path !==
+        `${fam.family.path}/waLinks/${memberId}` && !doc.data().revoked) {
+      batch.update(doc.ref, { revoked: true });
+    }
+  }
+  await batch.commit();
+  return reply([
+    `Halo ${member.name}! Nomor ini sekarang terhubung ke bot DuitKita.`,
+    '',
+    'Yang bisa diketik di sini:',
+    '• Catat: belanja dapur 50rb, gaji masuk 5jt, uang saku untuk adek 20rb',
+    '• saldo — sisa uang tiap anggota',
+    '• ringkasan — pemasukan dan pengeluaran bulan ini',
+    '• bantuan — daftar perintah',
+    '',
+    'Sesudah kirim catatan, balas YA untuk simpan.',
+  ].join('\n'));
 }
 
 // Aturan sama seperti aplikasi: semua peran hanya untuk diri
@@ -85,13 +206,10 @@ function allowed(sender, target) {
   return target.id === sender.id || target.role === 'child';
 }
 
-async function handleText(sock, jid, number, senderName, text, messageId) {
+async function handleText(sock, jid, number, text, messageId) {
   const reply = (msg) => sock.sendMessage(jid, { text: msg });
   const command = text.trim().toLowerCase();
 
-  if (['bantuan', 'help', 'menu'].includes(command)) {
-    return reply(helpText(senderName));
-  }
   if (command === 'batal') {
     drafts.delete(number);
     return reply('Dibatalkan. Tidak ada yang dicatat.');
@@ -106,22 +224,19 @@ async function handleText(sock, jid, number, senderName, text, messageId) {
     return save(reply, draft);
   }
 
-  if (!FAMILY_ID) {
-    console.error('FAMILY_ID belum diisi; bot belum bisa mencatat.');
-    return reply('Maaf, bot belum diatur lengkap. Hubungi Arkan ya.');
-  }
-
-  let fam;
+  let ctx;
   try {
-    fam = await loadFamily();
+    ctx = await findSenderContext(number);
   } catch (e) {
     console.error('gagal membaca Firestore:', e.message);
     return reply('Maaf, lagi ada gangguan. Coba lagi sebentar ya.');
   }
-  const sender = fam.members.find((m) => m.name === senderName);
-  if (!sender) {
-    console.error(`anggota "${senderName}" tidak ada di keluarga ${FAMILY_ID}`);
-    return reply('Maaf, nama Anda belum terdaftar di keluarga. Hubungi Arkan ya.');
+  if (!ctx) return; // nomor tak dikenal/dicabut: diam saja
+  const { fam, sender } = ctx;
+  const senderName = sender.name;
+
+  if (['bantuan', 'help', 'menu'].includes(command)) {
+    return reply(helpText(senderName));
   }
 
   // Profil anak bisa bernama lain (mis. Fafa); "adek" tetap dikenali.
@@ -319,13 +434,15 @@ async function start() {
       // Baileys baru bisa memberi JID @lid; nomor aslinya di remoteJidAlt.
       const phoneJid = jid.endsWith('@lid') ? msg.key.remoteJidAlt || '' : jid;
       const number = phoneJid.split('@')[0].split(':')[0];
-      const senderName = ALLOWLIST.get(number);
-      if (!senderName) continue; // nomor tak dikenal: diam saja
       const text = msg.message?.conversation ||
         msg.message?.extendedTextMessage?.text;
       if (!text) continue;
       try {
-        await handleText(sock, jid, number, senderName, text, msg.key.id);
+        // Hanya "daftar KODE" yang diterima dari nomor tak dikenal;
+        // perintah lain dari nomor asing diabaikan di handleText.
+        const code = parseDaftar(text);
+        if (code) await handleDaftar(sock, jid, number, code);
+        else await handleText(sock, jid, number, text, msg.key.id);
       } catch (e) {
         console.error('gagal menangani pesan:', e.message);
       }
@@ -333,8 +450,9 @@ async function start() {
   });
 }
 
+seedEnvLinks();
 if (ALLOWLIST.size === 0) {
-  console.warn('WA_NUMBERS kosong: tidak ada nomor yang boleh mencatat.');
+  console.warn('WA_NUMBERS kosong: pengirim hanya dari pendaftaran kode.');
 }
 start().catch((e) => {
   console.error('bot gagal jalan:', e.message);

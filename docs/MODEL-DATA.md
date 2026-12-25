@@ -19,8 +19,10 @@ families/{familyId}
     source (app|whatsapp), wallet?, createdAt, updatedAt
   invites/{code}
     createdBy, isUsed, expiredAt, createdAt
-  waDrafts/{draftId}            (fase 2, sementara dan kedaluwarsa)
-    phone, memberId, parsed fields, status, expiresAt, createdAt
+  waLinkCodes/{codeHash}        (hash SHA-256 kode daftar bot 8 karakter)
+    memberId, familyId, codeHash, createdBy, createdAt, expiresAt, usedAt
+  waLinks/{memberId}            (tautan nomor bot, ditulis bot)
+    phone, familyId, revoked, source (code|env), linkedAt
 ```
 
 ## Catatan
@@ -36,6 +38,9 @@ families/{familyId}
   hati-hati.
 - `isSystem` menandai kategori bawaan sistem; kategori custom dibuat
   keluarga. `isArchived` menyembunyikan kategori tanpa merusak laporan.
-- `phone` anggota hanya untuk allowlist WhatsApp fase 2.
+- Tautan bot ada di `waLinks`, bukan di profil anggota. Satu nomor
+  hanya untuk satu anggota lintas keluarga; cabut menandai
+  `revoked: true` (tidak dihapus) supaya nomor lama tidak hidup lagi
+  dari allowlist env server.
 - Perubahan struktur data harus punya jalan migrasi untuk data yang
   sudah ada.

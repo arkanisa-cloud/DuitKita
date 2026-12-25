@@ -54,6 +54,10 @@ export function helpText(senderName) {
     'Sesudah kirim catatan, saya balas ringkasannya. ' +
       'Balas YA untuk simpan, BATAL untuk batal. ' +
       'Catatan hanya untuk diri sendiri atau adek.',
+    '',
+    'Keluarga baru yang mau memakai bot ini: buat keluarga di ' +
+      'aplikasi DuitKita, buka Keluarga > Bot WhatsApp, buat kode, ' +
+      'lalu kirim "daftar KODE" ke nomor ini.',
   ].join('\n');
 }
 
