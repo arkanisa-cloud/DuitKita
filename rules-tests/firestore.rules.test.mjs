@@ -1,6 +1,7 @@
 // Test Firestore Rules DuitKita di emulator (bukan data asli).
 // Jalankan: npm test  (di folder ini; butuh Java untuk emulator)
 import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import {
   initializeTestEnvironment,
@@ -217,7 +218,7 @@ test('gabung dengan undangan sah berhasil dan hanya sekali pakai', async () => {
 
 test('gabung tanpa undangan sah, kedaluwarsa, atau peran dinaikkan ditolak', async () => {
   const db = await buatAkunMenunggu('uid-penyusup', 'penyusup@test.id');
-  await assertFails(gabung(db, 'uid-penyusup', 'TIDAKADA'));
+  await assert.rejects(gabung(db, 'uid-penyusup', 'TIDAKADA'));
   await assertFails(gabung(db, 'uid-penyusup', 'KEDALUAR'));
   // Undangan sibling tidak bisa dipakai jadi orang tua.
   await assertFails(gabung(db, 'uid-penyusup', 'ABCD1234', 'parent'));
