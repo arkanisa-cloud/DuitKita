@@ -14,8 +14,17 @@ termasuk Papa/Mama, hanya mencatat untuk dirinya dan Adek.
 Nomor yang tidak ada di allowlist diabaikan diam-diam. Pesan grup,
 status, dan pesan dari nomor bot sendiri diabaikan.
 
-**Dilewati di versi ini:** transfer antaranggota dan perintah saldo.
-Keduanya tetap lewat aplikasi.
+Pesan yang tidak dikenali parser diteruskan ke AI (Gemini) untuk
+dijawab bebas dan menjelaskan sistem, misalnya "saldo Mama berapa"
+atau "gimana cara transfer". AI tidak pernah menulis transaksi:
+usulannya tetap melewati validasi server dan konfirmasi YA/BATAL.
+Bila AI tidak tersedia, bot membalas bantuan template dan mencatat
+tetap jalan. Transfer antaranggota tetap hanya lewat aplikasi.
+
+Catatan wilayah: Gemini API menolak panggilan dari sebagian wilayah
+IP server ("User location is not supported"); dari VPS Arkan saat ini
+panggilan itu ditolak, jadi jawaban bebas menunggu jalur wilayah yang
+didukung. Mencatat lewat parser tidak terpengaruh.
 
 ## Env yang dibutuhkan
 
@@ -28,6 +37,8 @@ Salin `.env.example` menjadi `.env` lalu isi:
 | `FAMILY_ID` | ID dokumen keluarga asli di Firestore (`families/{FAMILY_ID}`). |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Path kunci JSON service account terbatas (role Cloud Datastore User saja). |
 | `AUTH_DIR` | Folder sesi WhatsApp hasil pairing (bawaan `./auth`). |
+| `GEMINI_API_KEY` | Kunci Gemini untuk jawaban AI bebas (opsional; tanpa ini bot template). Jangan masuk repo/chat. |
+| `GEMINI_MODEL` | Model Gemini (bawaan `gemini-3.5-flash-lite`). |
 
 ## Jalan lokal
 

@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/duit_icons.dart';
 import '../../core/duit_theme.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
@@ -12,171 +11,7 @@ import '../../models/member_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/family_provider.dart';
 
-/// Satu tahap tur fitur: ikon besar, judul pendek, dua kalimat sederhana.
-class _TourStep {
-  final DuitIconKind icon;
-  final String title;
-  final String body;
-  const _TourStep(this.icon, this.title, this.body);
-}
-
-const _tourSteps = [
-  _TourStep(
-    DuitIconKind.home,
-    'Selamat datang di DuitKita',
-    'Ini catatan uang keluarga. Semua anggota bisa melihat catatannya.',
-  ),
-  _TourStep(
-    DuitIconKind.plus,
-    'Catat uang masuk dan keluar',
-    'Tekan tombol + besar di tengah bawah. Isi jumlahnya, lalu simpan.',
-  ),
-  _TourStep(
-    DuitIconKind.receipt,
-    'Riwayat',
-    'Semua catatan ada di Riwayat. Ketuk satu catatan untuk melihat '
-        'atau mengubahnya.',
-  ),
-  _TourStep(
-    DuitIconKind.chart,
-    'Laporan',
-    'Di Laporan kamu bisa melihat uang habis ke mana tiap bulan.',
-  ),
-  _TourStep(
-    DuitIconKind.mail,
-    'Catat lewat WhatsApp',
-    'Chat ke bot DuitKita, contohnya "belanja dapur 50rb". '
-        'Lalu balas YA untuk menyimpan.',
-  ),
-];
-
-/// Tur fitur bertahap. [onFinish] dipanggil saat Mulai atau Lewati.
-/// Dipakai onboarding pertama dan menu "Lihat tur lagi".
-class TourScreen extends StatefulWidget {
-  final VoidCallback onFinish;
-  const TourScreen({super.key, required this.onFinish});
-
-  @override
-  State<TourScreen> createState() => _TourScreenState();
-}
-
-class _TourScreenState extends State<TourScreen> {
-  int _step = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final step = _tourSteps[_step];
-    final last = _step == _tourSteps.length - 1;
-    return Scaffold(
-      backgroundColor: DuitColors.background,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          child: Column(
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: widget.onFinish,
-                  style: TextButton.styleFrom(
-                    foregroundColor: DuitColors.muted,
-                    minimumSize: const Size(64, 48),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  child: const Text('Lewati'),
-                ),
-              ),
-              const Spacer(),
-              Container(
-                width: 120,
-                height: 120,
-                decoration: const BoxDecoration(
-                  color: DuitColors.selectedTint,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: DuitIcon(
-                  step.icon,
-                  size: 56,
-                  color: DuitColors.blue,
-                  strokeWidth: 1.8,
-                ),
-              ),
-              const SizedBox(height: 32),
-              Text(
-                step.title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                  color: DuitColors.ink,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                step.body,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 17,
-                  height: 1.5,
-                  color: DuitColors.muted,
-                ),
-              ),
-              const Spacer(),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < _tourSteps.length; i++)
-                    Container(
-                      width: i == _step ? 24 : 8,
-                      height: 8,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: i == _step ? DuitColors.blue : DuitColors.line,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () {
-                  if (last) {
-                    widget.onFinish();
-                  } else {
-                    setState(() => _step++);
-                  }
-                },
-                child: Text(last ? 'Mulai' : 'Lanjut'),
-              ),
-              if (_step > 0)
-                TextButton(
-                  onPressed: () => setState(() => _step--),
-                  style: TextButton.styleFrom(
-                    foregroundColor: DuitColors.muted,
-                    minimumSize: const Size(64, 48),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  child: const Text('Kembali'),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Isian saldo awal per jenis uang, dipakai wizard dan halaman anggota.
+/// Isian saldo awal per jenis uang, dipakai halaman saldo dan halaman anggota.
 /// [onChanged] menerima map tunai/ewallet/bank setiap ada perubahan.
 class OpeningBalancesForm extends StatefulWidget {
   final Map<String, int> initial;
@@ -286,14 +121,15 @@ class _OpeningBalancesFormState extends State<OpeningBalancesForm> {
   }
 }
 
-/// Onboarding pertama: tur, lalu wizard uang saat ini untuk diri
-/// sendiri, lalu tawaran mengisi punya child. [onDone] sesudah semua
-/// selesai atau dilewati.
-class OnboardingScreen extends ConsumerStatefulWidget {
+/// Halaman isi saldo asli: uang saat ini untuk diri sendiri, lalu
+/// tawaran mengisi punya child. Dipakai langkah terakhir tur sorot
+/// dan menu Keluarga, jadi bukan halaman sekali pakai.
+/// [onDone] sesudah semua selesai atau dilewati.
+class OpeningBalanceScreen extends ConsumerStatefulWidget {
   final UserModel user;
   final List<MemberModel> members;
   final VoidCallback onDone;
-  const OnboardingScreen({
+  const OpeningBalanceScreen({
     super.key,
     required this.user,
     required this.members,
@@ -301,12 +137,13 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
+  ConsumerState<OpeningBalanceScreen> createState() =>
+      _OpeningBalanceScreenState();
 }
 
-class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  // 0 tur, 1 wizard sendiri, 2 wizard child.
-  int _phase = 0;
+class _OpeningBalanceScreenState extends ConsumerState<OpeningBalanceScreen> {
+  // 1 isi sendiri, 2 tawaran child.
+  int _phase = 1;
   bool _saving = false;
   String? _errorText;
   Map<String, int> _values = const {};
@@ -364,15 +201,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _values = _self?.effectiveOpeningBalances ?? const {};
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (_phase == 0) {
-      return TourScreen(
-        onFinish: () => setState(() {
-          _phase = 1;
-          _values = _self?.effectiveOpeningBalances ?? const {};
-        }),
-      );
-    }
     final member = _phase == 1 ? _self : _child;
     if (member == null) {
       // Profil belum termuat; jangan kunci pengguna di sini.

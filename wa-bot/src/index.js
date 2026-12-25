@@ -13,6 +13,7 @@ import makeWASocket, {
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { parseMessage } from './parser.js';
+import { askGemini, buildContext, validateDraft } from './ai.js';
 
 const AUTH_DIR = process.env.AUTH_DIR || './auth';
 const FAMILY_ID = process.env.FAMILY_ID || '';
@@ -33,12 +34,31 @@ const HELP = [
   '• uang saku untuk adek 20rb',
   'Catatan hanya untuk diri sendiri atau adek.',
   'Saya balas ringkasannya; balas YA untuk simpan, BATAL untuk batal.',
+  '',
+  'Boleh juga tanya bebas, misalnya "saldo Mama berapa" atau',
+  '"gimana cara transfer".',
 ].join('\n');
 
 const rupiah = (n) => `Rp${new Intl.NumberFormat('id-ID').format(n)}`;
 
 // Draft menunggu konfirmasi, per nomor pengirim, kedaluwarsa 5 menit.
 const drafts = new Map();
+
+// Riwayat chat pendek per nomor supaya jawaban AI nyambung.
+const histories = new Map();
+function remember(number, role, text) {
+  const now = Date.now();
+  const h = histories.get(number);
+  const msgs = h && h.expiresAt > now ? h.msgs : [];
+  msgs.push({ role, text: String(text).slice(0, 500) });
+  histories.set(number, {
+    msgs: msgs.slice(-6), expiresAt: now + 30 * 60 * 1000,
+  });
+}
+function historyOf(number) {
+  const h = histories.get(number);
+  return h && h.expiresAt > Date.now() ? h.msgs : [];
+}
 
 let db = null;
 function firestore() {
@@ -120,20 +140,60 @@ async function handleText(sock, jid, number, senderName, text, messageId) {
       : {},
     customCategories: fam.customCategories,
   });
-  if (!parsed.ok) return reply(parsed.reason);
-
-  const target = fam.members.find((m) => m.name === parsed.targetName);
-  if (!target || !allowed(sender, target)) {
-    return reply(`Maaf, ${senderName} tidak bisa mencatat untuk ` +
-      `${parsed.targetName}.`);
+  if (parsed.ok) {
+    const target = fam.members.find((m) => m.name === parsed.targetName);
+    if (!target || !allowed(sender, target)) {
+      return reply(`Maaf, ${senderName} tidak bisa mencatat untuk ` +
+        `${parsed.targetName}. Catatan hanya untuk diri sendiri atau adek.`);
+    }
+    return offerDraft(reply, {
+      number, parsed, sender, target, fam, text, messageId,
+    });
   }
 
+  // Parser tidak yakin: serahkan ke AI. AI hanya menjawab/mengusulkan;
+  // draft usulannya tetap melewati validasi + konfirmasi YA yang sama.
+  try {
+    const txSnap = await fam.family.collection('transactions').get();
+    const contextText = buildContext({
+      members: fam.members,
+      transactions: txSnap.docs.map((d) => d.data()),
+      customCategories: fam.customCategories,
+    });
+    const { reply: aiReply, draft } = await askGemini({
+      apiKey: process.env.GEMINI_API_KEY,
+      model: process.env.GEMINI_MODEL || undefined,
+      senderName,
+      contextText,
+      history: historyOf(number),
+      userText: text.trim(),
+    });
+    remember(number, 'user', text.trim());
+    remember(number, 'bot', aiReply);
+    const valid = validateDraft(draft, {
+      sender, members: fam.members,
+      customCategories: fam.customCategories, allowed,
+    });
+    if (!valid) return reply(aiReply || HELP);
+    const intro = aiReply ? `${aiReply}\n\n` : '';
+    return offerDraft(reply, {
+      number, parsed: valid, sender, target: valid.target, fam, text,
+      messageId, intro,
+    });
+  } catch (e) {
+    console.error('AI tidak tersedia, pakai bantuan template:', e.message);
+    return reply(HELP);
+  }
+}
+
+function offerDraft(reply, { number, parsed, sender, target, fam, text,
+  messageId, intro = '' }) {
   drafts.set(number, {
     parsed, sender, target, family: fam.family,
     note: text.trim(), messageId, expiresAt: Date.now() + 5 * 60 * 1000,
   });
   const jenis = parsed.type === 'income' ? 'Pemasukan' : 'Pengeluaran';
-  return reply([
+  return reply(intro + [
     `${jenis} ${rupiah(parsed.amount)}`,
     `Kategori: ${parsed.categoryName}`,
     `Untuk: ${target.name}`,

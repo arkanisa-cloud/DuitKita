@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:duitkita/core/duit_theme.dart';
 import 'package:duitkita/core/enums.dart';
+import 'package:duitkita/models/category_model.dart';
 import 'package:duitkita/models/member_model.dart';
 import 'package:duitkita/models/user_model.dart';
+import 'package:duitkita/providers/auth_provider.dart';
 import 'package:duitkita/providers/family_provider.dart';
-import 'package:duitkita/screens/onboarding/onboarding_screen.dart';
+import 'package:duitkita/providers/transaction_provider.dart';
+import 'package:duitkita/screens/onboarding/spotlight_tour.dart';
 import 'package:duitkita/services/member_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,12 +32,24 @@ class _FakeMemberService extends MemberService {
 void main() {
   final members = [
     MemberModel(
+      id: 'papa',
+      name: 'Papa',
+      role: MemberRole.parent,
+      color: '#1D6FB8',
+    ),
+    MemberModel(
       id: 'mama',
       name: 'Mama',
       role: MemberRole.parent,
       color: '#B84A6B',
       userId: 'uid-mama',
       openingBalance: 75000,
+    ),
+    MemberModel(
+      id: 'kakak',
+      name: 'Kakak',
+      role: MemberRole.sibling,
+      color: '#2E7D5B',
     ),
     MemberModel(
       id: 'fafa',
@@ -51,6 +66,19 @@ void main() {
     role: UserRole.parent,
     memberId: 'mama',
   );
+  CategoryModel cat(String id, String name, TransactionType type) =>
+      CategoryModel(
+        id: id,
+        name: name,
+        type: type,
+        icon: 'x',
+        color: '#1565C0',
+      );
+  final categories = [
+    cat('sys-belanja-dapur', 'Belanja dapur', TransactionType.expense),
+    cat('sys-makan-jajan', 'Makan & jajan', TransactionType.expense),
+    cat('sys-gaji', 'Gaji', TransactionType.income),
+  ];
 
   setUpAll(() async {
     final loader = FontLoader('Inter')
@@ -72,10 +100,17 @@ void main() {
     final fake = _FakeMemberService();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [memberServiceProvider.overrideWithValue(fake)],
+        overrides: [
+          memberServiceProvider.overrideWithValue(fake),
+          currentUserDocProvider.overrideWith((ref) => Stream.value(user)),
+          membersProvider.overrideWith((ref) => Stream.value(members)),
+          transactionsProvider.overrideWith((ref) => Stream.value(const [])),
+          categoriesProvider.overrideWith((ref) => Stream.value(categories)),
+          familyProvider.overrideWith((ref) => Stream.value(null)),
+        ],
         child: MaterialApp(
           theme: duitTheme(),
-          home: OnboardingScreen(user: user, members: members, onDone: onDone),
+          home: SpotlightTour(user: user, members: members, onDone: onDone),
         ),
       ),
     );
@@ -83,65 +118,78 @@ void main() {
     return fake;
   }
 
-  testWidgets('tur lima tahap, lalu wizard, simpan map dan total benar', (
-    tester,
-  ) async {
-    var done = false;
-    final fake = await pump(tester, onDone: () => done = true);
-
-    expect(find.text('Selamat datang di DuitKita'), findsOneWidget);
-    await expectLater(
-      find.byType(OnboardingScreen),
-      matchesGoldenFile('goldens/tur-1.png'),
-    );
+  Future<void> lanjut(WidgetTester tester) async {
     await tester.tap(find.text('Lanjut'));
     await tester.pumpAndSettle();
-    expect(find.text('Catat uang masuk dan keluar'), findsOneWidget);
-    await tester.tap(find.text('Lanjut'));
-    await tester.pumpAndSettle();
-    expect(find.text('Riwayat'), findsOneWidget);
-    await expectLater(
-      find.byType(OnboardingScreen),
-      matchesGoldenFile('goldens/tur-3.png'),
-    );
-    await tester.tap(find.text('Lanjut'));
-    await tester.pumpAndSettle();
-    expect(find.text('Laporan'), findsOneWidget);
-    await tester.tap(find.text('Lanjut'));
-    await tester.pumpAndSettle();
-    expect(find.text('Catat lewat WhatsApp'), findsOneWidget);
-    await tester.tap(find.text('Mulai'));
-    await tester.pumpAndSettle();
+  }
 
-    // Wizard sendiri: saldo lama 75.000 ter-prefill sebagai Tunai.
-    expect(find.text('Uangmu sekarang ada berapa?'), findsOneWidget);
-    expect(find.text('Rp 75.000'), findsWidgets);
-    await expectLater(
-      find.byType(OnboardingScreen),
-      matchesGoldenFile('goldens/wizard-saldo.png'),
-    );
-    // Tambah E-wallet 50.000.
-    await tester.enterText(find.byType(TextField).at(1), '50000');
-    await tester.pumpAndSettle();
-    expect(find.text('Rp 125.000'), findsOneWidget);
-    await tester.tap(find.text('Simpan'));
-    await tester.pumpAndSettle();
-    expect(fake.updates.single['memberId'], 'mama');
-    expect(fake.updates.single['openingBalances'], {
-      'tunai': 75000,
-      'ewallet': 50000,
-      'bank': 0,
-    });
-    expect(fake.updates.single['openingBalance'], 125000);
+  testWidgets(
+    'tur sorot melewati fitur asli tanpa menyimpan, lalu halaman saldo',
+    (tester) async {
+      var done = false;
+      final fake = await pump(tester, onDone: () => done = true);
 
-    // Tawaran mengisi punya Fafa, dilewati.
-    expect(find.text('Uang Fafa sekarang ada berapa?'), findsOneWidget);
-    await tester.tap(find.text('Lewati dulu'));
-    await tester.pumpAndSettle();
-    expect(done, isTrue);
-  });
+      expect(find.text('Tombol catat'), findsOneWidget);
+      await expectLater(
+        find.byType(SpotlightTour),
+        matchesGoldenFile('goldens/tur-sorot-1-tombol.png'),
+      );
+      await lanjut(tester);
+      expect(find.text('Pengeluaran dan pemasukan'), findsOneWidget);
+      await expectLater(
+        find.byType(SpotlightTour),
+        matchesGoldenFile('goldens/tur-sorot-2-form.png'),
+      );
+      await lanjut(tester);
+      expect(find.text('Transfer antaranggota'), findsWidgets);
+      await expectLater(
+        find.byType(SpotlightTour),
+        matchesGoldenFile('goldens/tur-sorot-3-transfer.png'),
+      );
+      await lanjut(tester);
+      expect(find.text('Riwayat'), findsWidgets);
+      await lanjut(tester);
+      expect(find.text('Laporan'), findsWidgets);
+      await lanjut(tester);
+      expect(find.text('Keluarga'), findsWidgets);
+      await lanjut(tester);
+      expect(find.text('Catat lewat WhatsApp'), findsOneWidget);
+      expect(find.text('belanja dapur 50rb'), findsOneWidget);
+      expect(find.text('Buka chat bot'), findsOneWidget);
+      await expectLater(
+        find.byType(SpotlightTour),
+        matchesGoldenFile('goldens/tur-sorot-4-whatsapp.png'),
+      );
+      expect(fake.updates, isEmpty);
 
-  testWidgets('lewati tur tetap lanjut ke wizard saldo', (tester) async {
+      await lanjut(tester);
+      expect(find.text('Uangmu sekarang ada berapa?'), findsOneWidget);
+      expect(find.text('Rp 75.000'), findsWidgets);
+      await expectLater(
+        find.byType(SpotlightTour),
+        matchesGoldenFile('goldens/tur-sorot-5-saldo.png'),
+      );
+      await tester.enterText(find.byType(TextField).at(1), '50000');
+      await tester.pumpAndSettle();
+      expect(find.text('Rp 125.000'), findsOneWidget);
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(fake.updates.single['memberId'], 'mama');
+      expect(fake.updates.single['openingBalances'], {
+        'tunai': 75000,
+        'ewallet': 50000,
+        'bank': 0,
+      });
+      expect(fake.updates.single['openingBalance'], 125000);
+
+      expect(find.text('Uang Fafa sekarang ada berapa?'), findsOneWidget);
+      await tester.tap(find.text('Lewati dulu'));
+      await tester.pumpAndSettle();
+      expect(done, isTrue);
+    },
+  );
+
+  testWidgets('lewati tur tetap lanjut ke halaman saldo', (tester) async {
     var done = false;
     await pump(tester, onDone: () => done = true);
     await tester.tap(find.text('Lewati'));
