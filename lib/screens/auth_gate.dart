@@ -9,7 +9,7 @@ import '../providers/family_provider.dart';
 import 'auth/login_screen.dart';
 import 'family/join_family_screen.dart';
 import 'main_shell.dart';
-import 'onboarding/onboarding_screen.dart';
+import 'onboarding/spotlight_tour.dart';
 
 /// The 'Brain' of the application routing.
 /// This widget acts as the root and decides which screen to show based on the user's authentication state.
@@ -47,8 +47,8 @@ class AuthGate extends ConsumerWidget {
               return const JoinFamilyScreen();
             }
 
-            // Sudah berkeluarga: tur + wizard uang saat ini sekali per
-            // akun, sesudah itu dashboard utama.
+            // Sudah berkeluarga: tur sorot fitur + halaman isi saldo
+            // sekali per akun, sesudah itu dashboard utama.
             return _OnboardingGate(user: userDoc);
           },
           // Ketika dokumen user sedang dimuat dari Firestore
@@ -100,7 +100,7 @@ class _OnboardingGate extends ConsumerStatefulWidget {
 class _OnboardingGateState extends ConsumerState<_OnboardingGate> {
   bool? _done;
 
-  String get _key => 'tur_selesai_${widget.user.uid}';
+  String get _key => 'tur_sorot_selesai_${widget.user.uid}';
 
   @override
   void initState() {
@@ -128,11 +128,8 @@ class _OnboardingGateState extends ConsumerState<_OnboardingGate> {
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       // Gagal memuat anggota tidak boleh mengunci pengguna di tur.
       error: (_, _) => const MainShell(),
-      data: (members) => OnboardingScreen(
-        user: widget.user,
-        members: members,
-        onDone: _finish,
-      ),
+      data: (members) =>
+          SpotlightTour(user: widget.user, members: members, onDone: _finish),
     );
   }
 }

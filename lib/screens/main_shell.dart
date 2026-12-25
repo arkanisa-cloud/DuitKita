@@ -84,10 +84,15 @@ class DuitBottomNav extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
 
+  /// Kunci per item untuk sorotan tur fitur, urutan Beranda, Transaksi,
+  /// Laporan, Keluarga.
+  final List<GlobalKey>? itemKeys;
+
   const DuitBottomNav({
     super.key,
     required this.index,
     required this.onChanged,
+    this.itemKeys,
   });
 
   @override
@@ -130,6 +135,7 @@ class DuitBottomNav extends StatelessWidget {
     final selected = index == itemIndex;
     final color = selected ? DuitColors.blue : DuitColors.navInactive;
     return Expanded(
+      key: itemKeys?[itemIndex],
       child: InkWell(
         onTap: () => onChanged(itemIndex),
         child: Container(

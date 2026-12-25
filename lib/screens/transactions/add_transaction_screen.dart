@@ -33,11 +33,17 @@ class AddTransactionScreen extends ConsumerStatefulWidget {
   /// Jenis awal, mis. transfer dari shortcut dashboard.
   final TransactionType? initialType;
 
+  /// Kunci sorotan tur fitur pada pilihan jenis dan bagian transfer.
+  final GlobalKey? tourSegmentKey;
+  final GlobalKey? tourTransferKey;
+
   const AddTransactionScreen({
     super.key,
     this.existing,
     this.initialMemberId,
     this.initialType,
+    this.tourSegmentKey,
+    this.tourTransferKey,
   });
 
   @override
@@ -351,6 +357,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
       children: [
         Container(
+          key: widget.tourSegmentKey,
           height: 50,
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
@@ -456,69 +463,81 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ],
         ),
         const SizedBox(height: 22),
-        if (_type == TransactionType.transfer) ...[
-          const Text(
-            'Dari siapa?',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-              color: DuitColors.ink,
-            ),
-          ),
-          const SizedBox(height: 10),
-          // Pengirim terkunci diri sendiri: transfer atas nama orang
-          // lain tidak boleh.
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final member in allMembers.where(
-                (m) => m.id == ref.read(currentUserDocProvider).value?.memberId,
-              ))
-                _MemberChoice(
-                  member: member,
-                  label: 'Saya (${member.name})',
-                  selected: true,
-                  onTap: () {},
+        if (_type == TransactionType.transfer)
+          Container(
+            key: widget.tourTransferKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Dari siapa?',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: DuitColors.ink,
+                  ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Ke siapa?',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-              color: DuitColors.ink,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final member in allMembers.where(
-                (m) => m.id != ref.read(currentUserDocProvider).value?.memberId,
-              ))
-                _MemberChoice(
-                  member: member,
-                  label: member.name,
-                  selected: member.id == _toId,
-                  onTap: () => setState(() {
-                    _toId = member.id;
-                    _errorText = null;
-                  }),
+                const SizedBox(height: 10),
+                // Pengirim terkunci diri sendiri: transfer atas nama orang
+                // lain tidak boleh.
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final member in allMembers.where(
+                      (m) =>
+                          m.id ==
+                          ref.read(currentUserDocProvider).value?.memberId,
+                    ))
+                      _MemberChoice(
+                        member: member,
+                        label: 'Saya (${member.name})',
+                        selected: true,
+                        onTap: () {},
+                      ),
+                  ],
                 ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Transfer tidak dihitung pemasukan atau pengeluaran keluarga.',
-            style: TextStyle(fontSize: 13, color: DuitColors.muted),
-          ),
-        ] else ...[
+                const SizedBox(height: 18),
+                const Text(
+                  'Ke siapa?',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: DuitColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final member in allMembers.where(
+                      (m) =>
+                          m.id !=
+                          ref.read(currentUserDocProvider).value?.memberId,
+                    ))
+                      _MemberChoice(
+                        member: member,
+                        label: member.name,
+                        selected: member.id == _toId,
+                        onTap: () => setState(() {
+                          _toId = member.id;
+                          _errorText = null;
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Transfer tidak dihitung pemasukan atau pengeluaran keluarga.',
+                  style: TextStyle(fontSize: 13, color: DuitColors.muted),
+                ),
+              ],
+            ),
+          )
+        else ...[
           const Text(
             'Untuk siapa?',
             style: TextStyle(

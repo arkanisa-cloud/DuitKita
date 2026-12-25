@@ -3,7 +3,12 @@
 Keputusan produk disepakati Arkan pada 23 Desember 2026; hak catat
 sempit (semua peran hanya diri sendiri + child, transfer dari diri
 sendiri) diputuskan 25 Desember 2026 untuk versi 1.1.0, bersama tur
-fitur dan saldo awal per jenis uang (Tunai/E-wallet/Bank). Dokumen ini adalah
+fitur dan saldo awal per jenis uang (Tunai/E-wallet/Bank). Versi
+1.1.1 mengganti tur halaman menjadi tur sorot di layar asli (tombol
+catat, form pengeluaran/pemasukan, transfer, Riwayat, Laporan,
+Keluarga, contoh chat WhatsApp, lalu halaman isi saldo asli; tanpa
+menyuruh mencoba) dan bot WhatsApp mendapat lapisan AI untuk
+pertanyaan bebas, dengan mencatat tetap parser + konfirmasi YA. Dokumen ini adalah
 sumber kebenaran kebutuhan produk; perubahan keputusan dicatat di sini.
 
 ## 1. Tujuan

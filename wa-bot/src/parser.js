@@ -35,6 +35,13 @@ const LAINNYA = {
   expense: { id: 'sys-lainnya-keluar', name: 'Lainnya', type: 'expense' },
 };
 
+// Daftar kategori sistem untuk validasi draft AI di ai.js.
+export const SYSTEM_CATEGORIES = [
+  ...CATEGORIES.map(({ id, name, type }) => ({ id, name, type })),
+  LAINNYA.income,
+  LAINNYA.expense,
+];
+
 const MULTIPLIER = { rb: 1e3, ribu: 1e3, jt: 1e6, juta: 1e6 };
 
 // Nominal: "50rb", "50 ribu", "8,5jt", "1,5 juta", "50.000", "50000",

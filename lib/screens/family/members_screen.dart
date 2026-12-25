@@ -20,6 +20,7 @@ import '../../services/invite_service.dart';
 import 'edit_member_dialog.dart';
 import 'member_detail_screen.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../onboarding/spotlight_tour.dart';
 
 /// Provider lokal untuk memanggil InviteService
 final inviteServiceProvider = Provider<InviteService>((ref) {
@@ -56,7 +57,7 @@ class MembersScreen extends ConsumerWidget {
                 child: Text(
                   name == 'Kakak'
                       ? 'Kakak — hanya mencatat untuk dirinya dan Adek'
-                      : '$name — orang tua, bisa mencatat untuk semua',
+                      : '$name — orang tua, mencatat untuk dirinya dan Adek',
                   style: const TextStyle(fontSize: 16),
                 ),
               ),
@@ -642,16 +643,43 @@ class MembersScreen extends ConsumerWidget {
                       color: DuitColors.divider,
                     ),
                     _MenuRow(
+                      icon: DuitIconKind.wallet,
+                      title: 'Saldo uang saat ini',
+                      subtitle: 'Tunai, e-wallet, dan bank kamu',
+                      onTap: userDoc == null
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (ctx) => OpeningBalanceScreen(
+                                  user: userDoc,
+                                  members: members,
+                                  onDone: () => Navigator.pop(ctx),
+                                ),
+                              ),
+                            ),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 66,
+                      color: DuitColors.divider,
+                    ),
+                    _MenuRow(
                       icon: DuitIconKind.home,
                       title: 'Lihat tur lagi',
-                      subtitle: 'Penjelasan fitur DuitKita',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (ctx) =>
-                              TourScreen(onFinish: () => Navigator.pop(ctx)),
-                        ),
-                      ),
+                      subtitle: 'Tur sorot fitur DuitKita',
+                      onTap: userDoc == null
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (ctx) => SpotlightTour(
+                                  user: userDoc,
+                                  members: members,
+                                  onDone: () => Navigator.pop(ctx),
+                                ),
+                              ),
+                            ),
                     ),
                     const Divider(
                       height: 1,
