@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askGemini, buildContext, extractDraft, validateDraft }
-  from './ai.js';
+import { askGemini, buildContext, cleanWaFormat, extractDraft,
+  systemPrompt, validateDraft } from './ai.js';
 
 const members = [
   { id: 'papa', name: 'Papa', role: 'parent', openingBalance: 100000 },
@@ -45,6 +45,56 @@ test('extractDraft memisahkan jawaban dan JSON draft', () => {
   assert.equal(r.reply, 'Siap, saya usulkan ini.');
   assert.equal(r.draft.amount, 30000);
   assert.deepEqual(extractDraft('Halo saja'), { reply: 'Halo saja', draft: null });
+});
+
+test('cleanWaFormat: markdown jadi format WhatsApp rapi', () => {
+  const messy = [
+    '### Ringkasan Bulan Ini',
+    '',
+    '',
+    '**Pengeluaran terbesar** adalah belanja dapur Rp450.000.  ',
+    '',
+    '| Kategori | Nominal |',
+    '|---|---|',
+    '| Belanja dapur | Rp450.000 |',
+    '| Transport | Rp120.000 |',
+    '',
+    '- Makan & jajan Rp80.000',
+    '* Tagihan Rp200.000',
+    '',
+    '```',
+    'saldo Mama Rp50.000',
+    '```',
+    'Semangat ya Mama 😊🎉💪',
+  ].join('\n');
+  const out = cleanWaFormat(messy);
+  assert.equal(out, [
+    '*Ringkasan Bulan Ini*',
+    '',
+    '*Pengeluaran terbesar* adalah belanja dapur Rp450.000.',
+    '',
+    'Kategori • Nominal',
+    'Belanja dapur • Rp450.000',
+    'Transport • Rp120.000',
+    '',
+    '• Makan & jajan Rp80.000',
+    '• Tagihan Rp200.000',
+    '',
+    'saldo Mama Rp50.000',
+    'Semangat ya Mama 😊',
+  ].join('\n'));
+  // Nominal dan nama tidak rusak, miring WA dipertahankan.
+  assert.equal(cleanWaFormat('_Hemat_ ya, Kakak: Rp1.250.000'),
+    '_Hemat_ ya, Kakak: Rp1.250.000');
+});
+
+test('systemPrompt: hangat, anti bahasa korporat, format WA', () => {
+  const p = systemPrompt('Mama');
+  assert.match(p, /hangat, santai, dan asik/);
+  assert.match(p, /Sebagai asisten/);
+  assert.match(p, /\*teks\*/);
+  assert.match(p, /Rp50\.000/);
+  assert.doesNotMatch(p, /Fafa/); // generik untuk semua keluarga
 });
 
 test('validateDraft: sah, alias adek, dan penolakan server', () => {
@@ -95,7 +145,7 @@ test('askGemini lewat relay: token relay, tanpa kunci Gemini di bot', async () =
     return {
       ok: true,
       json: async () => ({
-        candidates: [{ content: { parts: [{ text: 'Halo Mama!' }] } }],
+        candidates: [{ content: { parts: [{ text: '**Halo Mama!**' }] } }],
       }),
     };
   };
@@ -111,7 +161,7 @@ test('askGemini lewat relay: token relay, tanpa kunci Gemini di bot', async () =
   const body = JSON.parse(seen.opts.body);
   assert.equal(body.model, 'gemini-3.5-flash-lite');
   assert.ok(body.request.contents.length >= 1);
-  assert.equal(r.reply, 'Halo Mama!');
+  assert.equal(r.reply, '*Halo Mama!*'); // dibersihkan ke format WA
 });
 
 test('askGemini gagal -> melempar, pemanggil jatuh ke template', async () => {
