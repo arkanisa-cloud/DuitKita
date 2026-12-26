@@ -10,6 +10,12 @@ class FirestorePaths {
   static const String invites = 'invites';
   static const String waLinkCodes = 'waLinkCodes';
   static const String waLinks = 'waLinks';
+
+  // Indeks global by-id untuk bot (tanpa query grup koleksi yang
+  // butuh index console): waLinkCodeIndex/{hash kode} dan
+  // waPhoneIndex/{hash nomor}.
+  static const String waLinkCodeIndex = 'waLinkCodeIndex';
+  static const String waPhoneIndex = 'waPhoneIndex';
 }
 
 /// Default member colors for new members.

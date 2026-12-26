@@ -16,7 +16,11 @@ Versi 1.2.0 menambah pendaftaran mandiri bot multi-keluarga: keluarga
 baru membuat keluarganya di aplikasi, membuat kode di Keluarga > Bot
 WhatsApp, mengirim "daftar KODE" ke nomor bot yang sama, dan bot
 melayaninya dengan data keluarganya sendiri; isolasi antar-keluarga
-ditegakkan rules dan pencarian pengirim lintas keluarga di bot.
+ditegakkan rules dan indeks global by-id di bot. Versi 1.2.1
+memperbaiki bug 1.2.0: pencarian pengirim/kode memakai query grup
+koleksi yang butuh index console sehingga bot asli error; sekarang
+bot membaca indeks global waPhoneIndex/waLinkCodeIndex langsung
+by-id, dengan allowlist env sebagai cadangan keluarga lama.
 Dokumen ini adalah
 sumber kebenaran kebutuhan produk; perubahan keputusan dicatat di sini.
 

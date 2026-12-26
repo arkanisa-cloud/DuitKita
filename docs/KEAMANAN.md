@@ -33,9 +33,15 @@ mungkin.
   maks 1 hari, sekali pakai; percobaan salah dibatasi per nomor dan
   jawaban gagal generik. Orang tua membuat kode/cabut untuk semua
   anggota dewasa, Kakak hanya dirinya, child tidak punya bot.
-- Bot mencari pengirim di waLinks lintas keluarga dan hanya
-  membaca/menulis keluarga pengirim itu. Anggota keluarga lain tidak
-  bisa membaca waLinks/kode keluarga ini (Firestore Rules).
+- Bot mencari pengirim di indeks global waPhoneIndex/{hash nomor}
+  dan kode di waLinkCodeIndex/{hash kode}, dibaca langsung by-id,
+  lalu hanya membaca/menulis keluarga pengirim itu dan memeriksa
+  status waLinks keluarga itu sebagai kebenaran terakhir. Indeks
+  global tidak bisa dibaca/didaftar user biasa (Firestore Rules);
+  aplikasi hanya menulis indeks kode keluarganya dan menandai
+  indeks nomor revoked saat mencabut. Query grup koleksi equality
+  tidak dipakai: butuh index console dan pernah membuat bot error
+  di 1.2.0.
 - Nomor yang dicabut ditandai revoked dan tidak hidup lagi dari
   allowlist env lama.
 
