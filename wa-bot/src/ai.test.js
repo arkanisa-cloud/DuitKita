@@ -95,6 +95,10 @@ test('systemPrompt: hangat, anti bahasa korporat, format WA', () => {
   assert.match(p, /\*teks\*/);
   assert.match(p, /Rp50\.000/);
   assert.doesNotMatch(p, /Fafa/); // generik untuk semua keluarga
+  // Klarifikasi santai tanpa maaf, boleh diajak bercanda.
+  assert.match(p, /kategori apa nihh/);
+  assert.match(p, /jangan bilang maaf/);
+  assert.match(p, /diajak bercanda/);
 });
 
 test('validateDraft: sah, alias adek, dan penolakan server', () => {

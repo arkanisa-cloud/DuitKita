@@ -85,5 +85,10 @@ test('tidak paham: tanpa nominal, nominal ganda, tanpa kategori', () => {
   assert.equal(parse('belanja 50rb jajan 20rb').ok, false);
   assert.equal(parse('halo 50000').ok, false);
   assert.equal(parse('').ok, false);
-  assert.match(parse('belanja dapur').reason, /nominal/);
+  assert.match(parse('belanja dapur').reason, /Nominalnya berapa nih/);
+  assert.match(parse('halo 50000').reason, /Kategori apa nihh/);
+  for (const r of [parse('belanja dapur'), parse('halo 50000'),
+    parse('belanja 50rb jajan 20rb')]) {
+    assert.doesNotMatch(r.reason, /maaf/i);
+  }
 });
