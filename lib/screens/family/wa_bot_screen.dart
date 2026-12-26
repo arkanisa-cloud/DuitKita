@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/duit_theme.dart';
 import '../../core/enums.dart';
 import '../../core/exceptions.dart';
+import '../../core/wa_bot_link.dart';
 import '../../models/member_model.dart';
 import '../../models/user_model.dart';
 import '../../models/wa_link_model.dart';
@@ -17,15 +18,33 @@ class WaBotScreen extends StatelessWidget {
   final List<MemberModel> members;
   final WaLinkService service;
 
+  /// Pembuka chat bot, bisa diganti saat test.
+  final Future<bool> Function(String? text) openChat;
+
   WaBotScreen({
     super.key,
     required this.user,
     required this.members,
     WaLinkService? service,
+    this.openChat = openWaBotChat,
   }) : service = service ?? WaLinkService();
 
   bool _canManage(MemberModel member) =>
       user.role == UserRole.parent || member.id == user.memberId;
+
+  Future<void> _openChat(BuildContext context, [String? text]) async {
+    final opened = await openChat(text);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'WhatsApp belum bisa dibuka. Salin pesannya lalu kirim '
+            'ke bot $waBotNumberDisplay.',
+          ),
+        ),
+      );
+    }
+  }
 
   Future<void> _createCode(BuildContext context, MemberModel member) async {
     try {
@@ -44,7 +63,7 @@ class WaBotScreen extends StatelessWidget {
             children: [
               const Text(
                 'Dari nomor WhatsApp yang akan dipakai, kirim pesan '
-                'ini ke bot DuitKita (0851-5744-3676):',
+                'ini ke bot DuitKita ($waBotNumberDisplay):',
                 style: TextStyle(fontSize: 15, color: DuitColors.ink),
               ),
               const SizedBox(height: 16),
@@ -65,6 +84,21 @@ class WaBotScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: DuitColors.muted),
               ),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: DuitColors.blue,
+                ),
+                onPressed: () => _openChat(ctx, 'daftar $code'),
+                child: const Text('Daftar lewat WhatsApp'),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Pesan daftar sudah terisi, tinggal tekan kirim.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: DuitColors.muted),
+              ),
             ],
           ),
           actions: [
@@ -73,8 +107,8 @@ class WaBotScreen extends StatelessWidget {
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Tutup'),
             ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(140, 52)),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(140, 52)),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: 'daftar $code'));
                 Navigator.pop(ctx);
@@ -173,6 +207,22 @@ class WaBotScreen extends StatelessWidget {
                   'Nomor yang terhubung bisa mencatat dan bertanya '
                   'saldo lewat chat ke bot DuitKita.',
                   style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                ),
+                const SizedBox(height: 14),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    backgroundColor: DuitColors.blue,
+                  ),
+                  onPressed: () => _openChat(context),
+                  child: const Text('Buka chat bot'),
+                ),
+                const SizedBox(height: 8),
+                const Center(
+                  child: SelectableText(
+                    'Nomor bot: $waBotNumberDisplay',
+                    style: TextStyle(fontSize: 14, color: DuitColors.muted),
+                  ),
                 ),
                 const SizedBox(height: 14),
                 if (snapshot.hasError)

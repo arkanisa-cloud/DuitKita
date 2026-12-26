@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:duitkita/core/duit_theme.dart';
 import 'package:duitkita/core/enums.dart';
+import 'package:duitkita/core/wa_bot_link.dart';
 import 'package:duitkita/models/member_model.dart';
 import 'package:duitkita/models/user_model.dart';
 import 'package:duitkita/models/wa_link_model.dart';
@@ -79,10 +80,15 @@ void main() {
     await loader.load();
   });
 
+  final openedTexts = <String?>[];
+  var openSucceeds = true;
+
   Future<_FakeWaLinkService> pump(
     WidgetTester tester, {
     required UserModel user,
   }) async {
+    openedTexts.clear();
+    openSucceeds = true;
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -97,7 +103,15 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: duitTheme(),
-        home: WaBotScreen(user: user, members: members, service: fake),
+        home: WaBotScreen(
+          user: user,
+          members: members,
+          service: fake,
+          openChat: (text) async {
+            openedTexts.add(text);
+            return openSucceeds;
+          },
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -118,6 +132,12 @@ void main() {
     );
 
     expect(find.text('Terhubung • 0812••••7890'), findsOneWidget);
+    expect(find.text('Nomor bot: 0851-5744-3676'), findsOneWidget);
+
+    // Tombol utama membuka chat bot tanpa teks terisi.
+    await tester.tap(find.text('Buka chat bot'));
+    await tester.pumpAndSettle();
+    expect(openedTexts, [null]);
     expect(find.text('Belum terhubung'), findsNWidgets(2));
     expect(find.text('Fafa'), findsNothing);
     await expectLater(
@@ -130,6 +150,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.createdFor, ['mama']);
     expect(find.text('daftar ABCD1234'), findsOneWidget);
+    expect(find.text('Salin pesan'), findsOneWidget);
+
+    // Daftar lewat WhatsApp membuka chat dengan pesan terisi.
+    await tester.tap(find.text('Daftar lewat WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(openedTexts, [null, 'daftar ABCD1234']);
     await tester.tap(find.text('Tutup'));
     await tester.pumpAndSettle();
 
@@ -158,6 +184,37 @@ void main() {
     // tombol Cabut untuk Kakak.
     expect(find.text('Buat kode'), findsOneWidget);
     expect(find.text('Cabut'), findsNothing);
+  });
+
+  testWidgets('WhatsApp gagal dibuka: pesan ramah + nomor terlihat',
+      (tester) async {
+    await pump(
+      tester,
+      user: UserModel(
+        uid: 'uid-papa',
+        name: 'Papa',
+        email: 'papa@contoh.id',
+        familyId: 'keluarga',
+        role: UserRole.parent,
+        memberId: 'papa',
+      ),
+    );
+    openSucceeds = false;
+    await tester.tap(find.text('Buka chat bot'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('WhatsApp belum bisa dibuka'),
+      findsOneWidget,
+    );
+    expect(find.text('Nomor bot: 0851-5744-3676'), findsOneWidget);
+  });
+
+  test('tautan bot wa.me benar dan ter-encode', () {
+    expect(waBotUri().toString(), 'https://wa.me/6285157443676');
+    expect(
+      waBotUri('daftar ABCD1234').toString(),
+      'https://wa.me/6285157443676?text=daftar+ABCD1234',
+    );
   });
 
   test('maskPhone dan codeHash', () {
