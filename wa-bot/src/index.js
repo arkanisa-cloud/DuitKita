@@ -33,9 +33,11 @@ const ALLOWLIST = new Map(
   }).filter(([number, name]) => number && name),
 );
 
-// Jawaban bebas sekarang template pintar kata kunci (intents.js).
-// Lapisan Gemini hanya jalan bila AI_ENABLED=1; dari IP VPS ini
-// panggilan Gemini ditolak wilayah, jadi bawaan mati.
+// Jawaban bebas: template pintar kata kunci (intents.js) untuk intent
+// yang dikenal, lapisan Gemini untuk sisanya bila AI_ENABLED=1.
+// Gemini menolak IP VPS ini (wilayah), jadi panggilan AI lewat relay
+// di VPS Altare Dallas (AI_RELAY_URL/AI_RELAY_TOKEN, wa-bot/relay);
+// relay mati -> jatuh ke template, mencatat tidak terganggu.
 
 const rupiah = (n) => `Rp${new Intl.NumberFormat('id-ID').format(n)}`;
 
@@ -389,6 +391,8 @@ async function handleText(sock, jid, number, text, messageId) {
       });
       const { reply: aiReply, draft } = await askGemini({
         apiKey: process.env.GEMINI_API_KEY,
+        relayUrl: process.env.AI_RELAY_URL || undefined,
+        relayToken: process.env.AI_RELAY_TOKEN || undefined,
         model: process.env.GEMINI_MODEL || undefined,
         senderName,
         contextText,

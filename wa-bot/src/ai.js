@@ -167,10 +167,15 @@ export function validateDraft(draft, { sender, members, customCategories,
   };
 }
 
-export async function askGemini({ apiKey, model = DEFAULT_MODEL,
+// Jalur relay: Gemini menolak IP VPS bot (wilayah), jadi permintaan
+// diteruskan relay kecil di VPS wilayah didukung (wa-bot/relay).
+// Bila relayUrl terisi, kunci Gemini tidak perlu ada di bot sama sekali;
+// bot hanya memegang token relay. Tanpa relay, panggilan langsung.
+export async function askGemini({ apiKey, relayUrl, relayToken,
+  model = DEFAULT_MODEL,
   fetchImpl = fetch, senderName, contextText, history = [], userText,
   timeoutMs = 20000 }) {
-  if (!apiKey) throw new Error('GEMINI_API_KEY kosong');
+  if (!relayUrl && !apiKey) throw new Error('GEMINI_API_KEY kosong');
   const contents = [
     ...history.map((h) => ({
       role: h.role === 'bot' ? 'model' : 'user',
@@ -178,22 +183,29 @@ export async function askGemini({ apiKey, model = DEFAULT_MODEL,
     })),
     { role: 'user', parts: [{ text: `${contextText}\n\nPesan ${senderName}: ${userText}` }] },
   ];
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-    `${model}:generateContent`;
+  const request = {
+    systemInstruction: { parts: [{ text: systemPrompt(senderName) }] },
+    contents,
+    generationConfig: { temperature: 0.6, maxOutputTokens: 600 },
+  };
+  const url = relayUrl
+    ? `${relayUrl.replace(/\/$/, '')}/generate`
+    : 'https://generativelanguage.googleapis.com/v1beta/models/' +
+      `${model}:generateContent`;
+  const headers = relayUrl
+    ? { 'content-type': 'application/json',
+        authorization: `Bearer ${relayToken || ''}` }
+    : { 'content-type': 'application/json', 'x-goog-api-key': apiKey };
+  const body = relayUrl
+    ? JSON.stringify({ model, request })
+    : JSON.stringify(request);
   let lastError;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetchImpl(url, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt(senderName) }] },
-          contents,
-          generationConfig: { temperature: 0.6, maxOutputTokens: 600 },
-        }),
+        headers,
+        body,
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);

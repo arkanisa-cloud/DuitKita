@@ -39,12 +39,16 @@ dari data asli: `saldo` (atau `saldo mama`), `ringkasan` bulan ini,
 `tur`, dan `bantuan`/sapaan. Pesan tak dikenal dibalas daftar perintah.
 Transfer antaranggota tetap hanya lewat aplikasi.
 
-Lapisan AI Gemini tetap ada di kode untuk masa depan (hanya menjawab/
-mengusulkan draft, tidak pernah menulis transaksi), tetapi mati secara
-bawaan: Gemini API menolak panggilan dari IP VPS Arkan saat ini
-("User location is not supported") dan Arkan memilih bot template dulu
-daripada billing Vertex/provider lain. Aktifkan hanya bila jalur
-wilayah yang didukung tersedia, dengan `AI_ENABLED=1`.
+Lapisan AI Gemini menjawab bebas dan mengusulkan draft (tidak pernah
+menulis transaksi; draft tetap validasi server + konfirmasi YA).
+Gemini API menolak panggilan dari IP VPS bot ("User location is not
+supported"), jadi sejak 26 Desember 2026 panggilan AI lewat relay
+kecil `relay/gemini_relay.py` di VPS Altare Dallas Arkan, diteruskan
+reverse SSH tunnel ke 127.0.0.1:18080 host bot. Kunci Gemini hanya
+ada di `.env` relay; bot memegang token relay saja. Relay/tunnel mati
+-> bot jatuh ke template pintar, mencatat tidak terganggu. Urutan
+tetap: parser transaksi yang yakin, lalu intent kata kunci, lalu AI,
+terakhir daftar perintah.
 
 ## Env yang dibutuhkan
 
@@ -57,8 +61,10 @@ Salin `.env.example` menjadi `.env` lalu isi:
 | `FAMILY_ID` | ID keluarga pemilik bot untuk seed allowlist env. Keluarga lain dikenali dari tautan kodenya. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Path kunci JSON service account terbatas (role Cloud Datastore User saja). |
 | `AUTH_DIR` | Folder sesi WhatsApp hasil pairing (bawaan `./auth`). |
-| `GEMINI_API_KEY` | Kunci Gemini untuk lapisan AI masa depan (opsional). Jangan masuk repo/chat. |
-| `AI_ENABLED` | `1` mengaktifkan lapisan AI; bawaan mati, bot template pintar kata kunci. |
+| `GEMINI_API_KEY` | Kunci Gemini langsung (opsional; tidak perlu bila memakai relay). Jangan masuk repo/chat. |
+| `AI_ENABLED` | `1` mengaktifkan lapisan AI jawaban bebas. |
+| `AI_RELAY_URL` | Alamat relay Gemini, mis. `http://host.docker.internal:18080`. |
+| `AI_RELAY_TOKEN` | Token bersama bot-relay (hanya di `.env` server). |
 | `GEMINI_MODEL` | Model Gemini (bawaan `gemini-3.5-flash-lite`). |
 
 ## Jalan lokal

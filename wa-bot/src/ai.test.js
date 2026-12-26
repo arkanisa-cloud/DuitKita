@@ -88,6 +88,32 @@ test('askGemini memakai mock fetch dan mengembalikan draft', async () => {
   assert.equal(r.draft.amount, 15000);
 });
 
+test('askGemini lewat relay: token relay, tanpa kunci Gemini di bot', async () => {
+  let seen = null;
+  const fetchImpl = async (url, opts) => {
+    seen = { url, opts };
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'Halo Mama!' }] } }],
+      }),
+    };
+  };
+  const r = await askGemini({
+    relayUrl: 'http://host.docker.internal:18080/',
+    relayToken: 'token-relay-uji',
+    fetchImpl, senderName: 'Mama', contextText: 'konteks',
+    userText: 'halo, apa kabar?',
+  });
+  assert.equal(seen.url, 'http://host.docker.internal:18080/generate');
+  assert.equal(seen.opts.headers.authorization, 'Bearer token-relay-uji');
+  assert.equal(seen.opts.headers['x-goog-api-key'], undefined);
+  const body = JSON.parse(seen.opts.body);
+  assert.equal(body.model, 'gemini-3.5-flash-lite');
+  assert.ok(body.request.contents.length >= 1);
+  assert.equal(r.reply, 'Halo Mama!');
+});
+
 test('askGemini gagal -> melempar, pemanggil jatuh ke template', async () => {
   const fetchImpl = async () => ({ ok: false, status: 500 });
   await assert.rejects(askGemini({
