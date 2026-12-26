@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  codeHash, parseDaftar, validLinkCode, resolveSender, seedPlan, pickLink,
-  createAttemptLimiter,
+  codeHash, parseDaftar, validLinkCode, resolveSender, seedPlan,
+  phoneHash, planPhoneIndex, createAttemptLimiter,
 } from './links.js';
 
 const members = [
@@ -80,17 +80,19 @@ test('seedPlan hanya anggota dewasa tanpa tautan, nomor tak dobel', () => {
   ]);
 });
 
-test('isolasi dua keluarga: nomor menentukan keluarganya sendiri', () => {
-  // Nomor yang sama pernah di keluarga A (dicabut), kini aktif di B:
-  // yang dipakai keluarga B, bukan A.
-  const candidates = [
-    { memberId: 'papa', familyId: 'keluarga-a', phone: '6281', revoked: true },
-    { memberId: 'teman', familyId: 'keluarga-b', phone: '6281', revoked: false },
+test('isolasi dua keluarga: indeks nomor menentukan keluarganya', () => {
+  // Nomor sama pernah di keluarga A (dicabut), kini aktif di B:
+  // indeks menunjuk B, bukan A.
+  const scanned = [
+    { familyId: 'keluarga-a', memberId: 'papa', phone: '6281',
+      revoked: true, linkedAtMs: 100 },
+    { familyId: 'keluarga-b', memberId: 'teman', phone: '6281',
+      revoked: false, linkedAtMs: 200 },
   ];
-  assert.equal(pickLink(candidates).familyId, 'keluarga-b');
-  // Hanya revoked di keluarga mana pun: tidak dilayani.
-  assert.equal(pickLink([candidates[0]]), null);
-  assert.equal(pickLink([]), null);
+  assert.deepEqual(planPhoneIndex(scanned), [{
+    hash: phoneHash('6281'), familyId: 'keluarga-b', memberId: 'teman',
+    revoked: false, linkedAtMs: 200,
+  }]);
   // Pengirim keluarga B tidak dikenali sebagai anggota keluarga A.
   const membersB = [{ id: 'teman', name: 'Teman', role: 'parent' }];
   assert.equal(resolveSender({
@@ -104,6 +106,64 @@ test('isolasi dua keluarga: nomor menentukan keluarganya sendiri', () => {
     links: [{ memberId: 'teman', phone: '6281', revoked: false }],
     members, // anggota keluarga A: id teman tidak ada di sini
     allowlist: new Map(),
+  }), null);
+});
+
+test('seed indeks: hilang diisi, revoked ditandai, yang baru menang', () => {
+  const scanned = [
+    { familyId: 'a', memberId: 'papa', phone: '6281100000001',
+      revoked: false, linkedAtMs: 100 },
+    { familyId: 'a', memberId: 'mama', phone: '6281100000002',
+      revoked: true, linkedAtMs: 100 },
+    { familyId: 'a', memberId: 'kakak', phone: '6281100000003',
+      revoked: false, linkedAtMs: 100 },
+  ];
+  // Indeks hilang semua: aktif diisi, revoked jadi penanda.
+  const writes = planPhoneIndex(scanned);
+  assert.equal(writes.length, 3);
+  assert.equal(writes.find((w) => w.memberId === 'mama').revoked, true);
+  assert.equal(writes.find((w) => w.memberId === 'papa').hash,
+    phoneHash('6281100000001'));
+  // Indeks kakak sudah benar: tidak ditulis ulang.
+  const existing = new Map([[phoneHash('6281100000003'), {
+    familyId: 'a', memberId: 'kakak', revoked: false, linkedAtMs: 100,
+  }]]);
+  assert.equal(planPhoneIndex(scanned, existing)
+    .some((w) => w.memberId === 'kakak'), false);
+  // Nomor terganti: indeks menunjuk pendaftaran yang lebih baru di
+  // keluarga lain, pindai lama tidak menimpanya.
+  const moved = new Map([[phoneHash('6281100000001'), {
+    familyId: 'b', memberId: 'teman', revoked: false, linkedAtMs: 500,
+  }]]);
+  assert.equal(planPhoneIndex(scanned, moved)
+    .some((w) => w.hash === phoneHash('6281100000001')), false);
+  // Cabut sesudah indeks aktif: penanda revoked ditulis.
+  const active = new Map([[phoneHash('6281100000002'), {
+    familyId: 'a', memberId: 'mama', revoked: false, linkedAtMs: 50,
+  }]]);
+  assert.deepEqual(planPhoneIndex(scanned, active)
+    .find((w) => w.memberId === 'mama'), {
+    hash: phoneHash('6281100000002'), familyId: 'a', memberId: 'mama',
+    revoked: true, linkedAtMs: 100,
+  });
+});
+
+test('fallback env saat indeks hilang, tapi tidak sesudah cabut/ganti', () => {
+  // Indeks hilang/gagal: nomor env keluarga Arkan tetap dilayani.
+  assert.equal(resolveSender({
+    number: '6281100000001', links: [], members, allowlist,
+  })?.id, 'papa');
+  // Sesudah dicabut, env tidak menghidupkan lagi.
+  assert.equal(resolveSender({
+    number: '6281100000001',
+    links: [{ memberId: 'papa', phone: '6281100000001', revoked: true }],
+    members, allowlist,
+  }), null);
+  // Sesudah ganti nomor lewat kode, nomor env lama mati.
+  assert.equal(resolveSender({
+    number: '6281100000001',
+    links: [{ memberId: 'papa', phone: '6281299990001', revoked: false }],
+    members, allowlist,
   }), null);
 });
 

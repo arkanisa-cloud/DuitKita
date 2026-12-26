@@ -150,7 +150,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     final picked = await showDateRangePicker(
                       context: context,
                       firstDate: DateTime(2000),
-                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                      lastDate: duitNow().add(const Duration(days: 365)),
                       initialDateRange: from != null && to != null
                           ? DateTimeRange(start: from!, end: to!)
                           : null,
@@ -370,7 +370,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   );
                 }
                 final groups = groupTransactionsByDay(filtered);
-                final now = DateTime.now();
+                final now = duitNow();
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                   children: [

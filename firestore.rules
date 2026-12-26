@@ -62,6 +62,18 @@ service cloud.firestore {
       return memberId is string && exists(memberPath(familyId, memberId));
     }
 
+    // Pendaftaran mandiri bot WhatsApp: orang tua mengelola semua
+    // anggota dewasa keluarganya, Kakak hanya dirinya. Child tidak
+    // punya bot.
+    function canManageWa(familyId, memberId) {
+      return isMemberOf(familyId)
+        && memberExists(familyId, memberId)
+        && get(memberPath(familyId, memberId)).data.get('role', null)
+             in ['parent', 'sibling']
+        && (isParentOf(familyId)
+            || memberId == myData().get('memberId', null));
+    }
+
     // Semua peran hanya menyentuh dirinya dan anggota child.
     function selfOrChild(familyId, memberId) {
       return memberId == myData().get('memberId', null)
@@ -391,17 +403,6 @@ service cloud.firestore {
         allow delete: if isParentOf(familyId) || isBootstrapCreator(familyId);
       }
 
-      // Pendaftaran mandiri bot WhatsApp: orang tua mengelola semua
-      // anggota dewasa, Kakak hanya dirinya. Child tidak punya bot.
-      function canManageWa(memberId) {
-        return isMemberOf(familyId)
-          && memberExists(familyId, memberId)
-          && get(memberPath(familyId, memberId)).data.get('role', null)
-               in ['parent', 'sibling']
-          && (isParentOf(familyId)
-              || memberId == myData().get('memberId', null));
-      }
-
       // ─── waLinkCodes/{codeHash} ───────────────
       // Id dokumen adalah hash SHA-256 kode 8 karakter, kode polos
       // tidak pernah tersimpan. Bot (service account) membaca dan
@@ -412,7 +413,7 @@ service cloud.firestore {
         allow create: if codeHash.size() == 64
           && request.resource.data.get('codeHash', null) == codeHash
           && request.resource.data.get('familyId', null) == familyId
-          && canManageWa(request.resource.data.get('memberId', null))
+          && canManageWa(familyId, request.resource.data.get('memberId', null))
           && request.resource.data.get('createdBy', null) == request.auth.uid
           && request.resource.data.get('usedAt', 'x') == null
           && request.resource.data.get('expiresAt', request.time) is timestamp
@@ -422,7 +423,7 @@ service cloud.firestore {
 
         // Kode tidak diubah dari aplikasi; bot menandai terpakai.
         allow update: if false;
-        allow delete: if canManageWa(resource.data.get('memberId', null));
+        allow delete: if canManageWa(familyId, resource.data.get('memberId', null));
       }
 
       // ─── waLinks/{memberId} ───────────────────
@@ -432,13 +433,67 @@ service cloud.firestore {
       match /waLinks/{memberId} {
         allow get, list: if isMemberOf(familyId);
         allow create: if false;
-        allow update: if canManageWa(memberId)
+        allow update: if canManageWa(familyId, memberId)
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['revoked'])
           && request.resource.data.get('revoked', false) == true;
         // Tidak dihapus: penanda revoked harus tetap ada.
         allow delete: if false;
       }
+    }
+
+    // ─── Indeks global bot (by-id, tanpa query grup koleksi) ───
+    // Bot membaca waLinkCodeIndex/{hash kode} dan
+    // waPhoneIndex/{hash nomor} langsung; query grup koleksi
+    // equality butuh index console dan pernah membuat bot error
+    // di 1.2.0, jadi jangan dipakai. User biasa tidak bisa
+    // membaca/mendaftar indeks siapa pun; bot service account
+    // melewati rules ini.
+    match /waLinkCodeIndex/{codeHash} {
+      allow get, list: if false;
+
+      // Aplikasi menulis indeks dalam batch yang sama dengan kode
+      // di keluarganya, hak dan batasnya sama persis.
+      allow create: if codeHash.size() == 64
+        && request.resource.data.get('codeHash', null) == codeHash
+        && canManageWa(request.resource.data.get('familyId', null),
+             request.resource.data.get('memberId', null))
+        && request.resource.data.get('createdBy', null) == request.auth.uid
+        && request.resource.data.get('usedAt', 'x') == null
+        && request.resource.data.get('expiresAt', request.time) is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt
+             <= request.time + duration.value(1, 'd');
+
+      // Bot menandai terpakai; aplikasi tidak mengubah/menghapus.
+      allow update, delete: if false;
+    }
+
+    match /waPhoneIndex/{phoneHash} {
+      allow get, list: if false;
+
+      // Indeks aktif hanya ditulis bot. Aplikasi hanya boleh
+      // membuat penanda revoked untuk anggota yang ia kelola.
+      allow create: if phoneHash.size() == 64
+        && request.resource.data.get('revoked', false) == true
+        && request.resource.data.keys()
+             .hasOnly(['familyId', 'memberId', 'revoked'])
+        && canManageWa(request.resource.data.get('familyId', null),
+             request.resource.data.get('memberId', null));
+
+      // Cabut dari aplikasi: hanya revoked menjadi true, keluarga
+      // dan anggota tidak bisa dipindah.
+      allow update: if request.resource.data.get('revoked', false) == true
+        && request.resource.data.get('familyId', null)
+             == resource.data.get('familyId', null)
+        && request.resource.data.get('memberId', null)
+             == resource.data.get('memberId', null)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['revoked', 'familyId', 'memberId'])
+        && canManageWa(resource.data.get('familyId', null),
+             resource.data.get('memberId', null));
+
+      allow delete: if false;
     }
   }
 }

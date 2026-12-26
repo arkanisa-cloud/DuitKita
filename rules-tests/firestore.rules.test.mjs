@@ -424,3 +424,55 @@ test('waLinks: baca keluarga sendiri, cabut sesuai hak, isolasi antar-keluarga',
   // Penanda revoked tidak bisa dihapus dari aplikasi.
   await assertFails(deleteDoc(doc(papa(), `families/${FAM}/waLinks/papa`)));
 });
+
+test('indeks global bot: tidak terbaca user, buat kode dan cabut sesuai hak', async () => {
+  const hash = 'a'.repeat(64);
+  const codeIndex = (memberId, createdBy, familyId = FAM, days = 1) => ({
+    memberId, familyId, codeHash: hash, createdBy, usedAt: null,
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + days * day),
+  });
+  // Papa membuat indeks kode untuk Kakak boleh; Kakak untuk Papa
+  // ditolak; keluarga B membuat indeks atas nama keluarga A ditolak.
+  await assertSucceeds(setDoc(doc(papa(), `waLinkCodeIndex/${hash}`),
+    codeIndex('kakak', 'uid-papa')));
+  await assertFails(setDoc(doc(kakak(), `waLinkCodeIndex/${'b'.repeat(64)}`),
+    { ...codeIndex('papa', 'uid-kakak'), codeHash: 'b'.repeat(64) }));
+  await assertFails(setDoc(doc(luar(), `waLinkCodeIndex/${'c'.repeat(64)}`),
+    { ...codeIndex('papa', 'uid-luar'), codeHash: 'c'.repeat(64) }));
+  // Indeks tidak bisa dibaca/didaftar siapa pun, termasuk pemiliknya.
+  await assertFails(getDoc(doc(papa(), `waLinkCodeIndex/${hash}`)));
+  await assertFails(getDocs(collection(papa(), 'waLinkCodeIndex')));
+  await assertFails(getDocs(collection(luar(), 'waPhoneIndex')));
+  // Indeks kode tidak diubah/dihapus dari aplikasi.
+  await assertFails(updateDoc(doc(papa(), `waLinkCodeIndex/${hash}`),
+    { usedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(papa(), `waLinkCodeIndex/${hash}`)));
+
+  // Indeks nomor aktif hanya ditulis bot: aplikasi tidak bisa
+  // membuat tautan aktif, hanya penanda revoked yang ia kelola.
+  const phoneHash = 'd'.repeat(64);
+  await assertFails(setDoc(doc(papa(), `waPhoneIndex/${phoneHash}`),
+    { familyId: FAM, memberId: 'papa', revoked: false }));
+  await assertFails(setDoc(doc(kakak(), `waPhoneIndex/${phoneHash}`),
+    { familyId: FAM, memberId: 'papa', revoked: true }));
+  await assertFails(setDoc(doc(luar(), `waPhoneIndex/${phoneHash}`),
+    { familyId: FAM, memberId: 'papa', revoked: true }));
+  await assertSucceeds(setDoc(doc(papa(), `waPhoneIndex/${phoneHash}`),
+    { familyId: FAM, memberId: 'papa', revoked: true }));
+
+  // Cabut indeks aktif yang ditulis bot: pengelola boleh, yang
+  // bukan pengelola dan pemindahan keluarga ditolak.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `waPhoneIndex/${'e'.repeat(64)}`),
+      { familyId: FAM, memberId: 'kakak', revoked: false, linkedAtMs: 1 });
+  });
+  await assertFails(updateDoc(doc(luar(), `waPhoneIndex/${'e'.repeat(64)}`),
+    { revoked: true }));
+  await assertFails(updateDoc(doc(kakak(), `waPhoneIndex/${'e'.repeat(64)}`),
+    { revoked: true, familyId: 'keluarga2' }));
+  await assertSucceeds(updateDoc(doc(kakak(), `waPhoneIndex/${'e'.repeat(64)}`),
+    { revoked: true }));
+  await assertFails(deleteDoc(doc(papa(), `waPhoneIndex/${'e'.repeat(64)}`)));
+  await assertFails(getDoc(doc(papa(), `waPhoneIndex/${'e'.repeat(64)}`)));
+});

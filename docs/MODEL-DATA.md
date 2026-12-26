@@ -23,6 +23,10 @@ families/{familyId}
     memberId, familyId, codeHash, createdBy, createdAt, expiresAt, usedAt
   waLinks/{memberId}            (tautan nomor bot, ditulis bot)
     phone, familyId, revoked, source (code|env), linkedAt
+waLinkCodeIndex/{codeHash}      (indeks global kode bot, by-id)
+  memberId, familyId, codeHash, createdBy, createdAt, expiresAt, usedAt
+waPhoneIndex/{sha256(phone)}    (indeks global nomor bot, by-id)
+  familyId, memberId, revoked, linkedAtMs, updatedAt
 ```
 
 ## Catatan
@@ -41,6 +45,9 @@ families/{familyId}
 - Tautan bot ada di `waLinks`, bukan di profil anggota. Satu nomor
   hanya untuk satu anggota lintas keluarga; cabut menandai
   `revoked: true` (tidak dihapus) supaya nomor lama tidak hidup lagi
-  dari allowlist env server.
+  dari allowlist env server. Bot menemukan pengirim/kode lewat
+  indeks global by-id (`waPhoneIndex`/`waLinkCodeIndex`), bukan
+  query grup koleksi: query itu butuh index console yang tidak
+  ter-deploy dan membuat bot 1.2.0 error di data asli.
 - Perubahan struktur data harus punya jalan migrasi untuk data yang
   sudah ada.

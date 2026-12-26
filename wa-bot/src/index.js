@@ -17,8 +17,8 @@ import { askGemini, buildContext, summarize, validateDraft } from './ai.js';
 import { answerIntent, detectIntent, helpText, unknownText }
   from './intents.js';
 import {
-  codeHash, parseDaftar, validLinkCode, resolveSender, seedPlan, pickLink,
-  createAttemptLimiter,
+  codeHash, parseDaftar, validLinkCode, resolveSender, seedPlan,
+  phoneHash, planPhoneIndex, createAttemptLimiter,
 } from './links.js';
 
 const AUTH_DIR = process.env.AUTH_DIR || './auth';
@@ -110,25 +110,77 @@ async function seedEnvLinks() {
   }
 }
 
-// Pengirim dicari lintas keluarga di waLinks; satu nomor bot melayani
-// banyak keluarga, dan semua baca/tulis memakai keluarga pengirim.
-// Allowlist env hanya cadangan untuk keluarga FAMILY_ID.
-async function findSenderContext(number) {
-  const snap = await firestore().collectionGroup('waLinks')
-    .where('phone', '==', number).get();
-  const candidates = snap.docs.map((d) => ({
-    memberId: d.id,
-    familyId: d.data().familyId || d.ref.parent.parent.id,
-    ...d.data(),
-  }));
-  const active = pickLink(candidates);
-  if (active) {
-    const fam = await loadFamily(active.familyId);
-    const sender = fam.members.find((m) => m.id === active.memberId);
-    if (sender && sender.role !== 'child') return { fam, sender };
-    return null;
+// Migrasi/seed waPhoneIndex: pindai langsung families/*/waLinks
+// (daftar dokumen biasa, tanpa query grup koleksi yang butuh index
+// console). Indeks yang lebih baru tidak ditimpa, yang revoked
+// tidak dihidupkan.
+async function seedPhoneIndex() {
+  try {
+    const families = await firestore().collection('families').get();
+    const scanned = [];
+    for (const family of families.docs) {
+      const links = await family.ref.collection('waLinks').get();
+      for (const doc of links.docs) {
+        const data = doc.data();
+        scanned.push({
+          familyId: family.id, memberId: doc.id, phone: data.phone,
+          revoked: data.revoked === true,
+          linkedAtMs: data.linkedAt?.toMillis?.() ?? 0,
+        });
+      }
+    }
+    if (!scanned.length) return;
+    const hashes = [...new Set(scanned.filter((l) => l.phone)
+      .map((l) => phoneHash(l.phone)))];
+    const refs = hashes.map((h) =>
+      firestore().collection('waPhoneIndex').doc(h));
+    const existing = new Map();
+    for (const snap of await firestore().getAll(...refs)) {
+      if (snap.exists) existing.set(snap.id, snap.data());
+    }
+    const writes = planPhoneIndex(scanned, existing);
+    if (!writes.length) return;
+    const batch = firestore().batch();
+    for (const w of writes) {
+      batch.set(firestore().collection('waPhoneIndex').doc(w.hash), {
+        familyId: w.familyId, memberId: w.memberId, revoked: w.revoked,
+        linkedAtMs: w.linkedAtMs,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    console.log(`Indeks nomor bot terisi: ${writes.length}.`);
+  } catch (e) {
+    console.error('gagal seed indeks nomor bot:', e.message);
   }
-  if (candidates.length) return null; // dicabut: jangan hidup dari env
+}
+
+// Pengirim dicari di indeks global waPhoneIndex/{sha256(nomor)}
+// langsung by-id; satu nomor bot melayani banyak keluarga, dan
+// semua baca/tulis memakai keluarga pengirim. Bila indeks hilang
+// atau gagal dibaca, nomor keluarga FAMILY_ID yang dikenal
+// allowlist env tetap dilayani (cadangan terbukti), kecuali
+// tautannya sudah dicabut/diganti menurut waLinks keluarga itu.
+async function findSenderContext(number) {
+  let index = null;
+  try {
+    const snap = await firestore().collection('waPhoneIndex')
+      .doc(phoneHash(number)).get();
+    if (snap.exists) index = snap.data();
+  } catch (e) {
+    console.error('gagal membaca indeks nomor bot:', e.message);
+  }
+  if (index?.revoked) return null; // dicabut: jangan hidup dari env
+  if (index?.familyId && index?.memberId) {
+    const fam = await loadFamily(index.familyId);
+    const link = fam.links.find((l) => l.memberId === index.memberId);
+    const sender = fam.members.find((m) => m.id === index.memberId);
+    // Status tautan keluarga adalah kebenaran terakhir: indeks basi
+    // (dicabut/diganti nomor) tidak melayani siapa pun.
+    if (!link || link.revoked || link.phone !== number ||
+        !sender || sender.role === 'child') return null;
+    return { fam, sender };
+  }
   if (!FAMILY_ID || !ALLOWLIST.has(number)) return null;
   const fam = await loadFamily();
   const sender = resolveSender({
@@ -152,39 +204,83 @@ async function handleDaftar(sock, jid, number, code) {
     daftarLimiter.record(number);
     return reply(DAFTAR_GAGAL);
   };
-  let snap;
+  // Kode dicari di indeks global waLinkCodeIndex/{hash} by-id.
+  // Kode lama buatan aplikasi 1.2.0 belum punya indeks: pindai
+  // langsung waLinkCodes tiap keluarga sebagai cadangan.
+  const hash = codeHash(code);
+  let index = null;
   try {
-    snap = await firestore().collectionGroup('waLinkCodes')
-      .where('codeHash', '==', codeHash(code)).limit(1).get();
+    const snap = await firestore().collection('waLinkCodeIndex')
+      .doc(hash).get();
+    if (snap.exists) index = snap.data();
   } catch (e) {
-    console.error('gagal mencari kode daftar:', e.message);
-    return reply('Maaf, lagi ada gangguan. Coba lagi sebentar ya.');
+    console.error('gagal membaca indeks kode bot:', e.message);
   }
-  if (snap.empty) return fail();
-  const codeDoc = snap.docs[0];
-  const data = codeDoc.data();
-  const familyId = data.familyId || codeDoc.ref.parent.parent.id;
-  const memberId = validLinkCode(data);
-  if (!memberId) return fail();
+  let familyId = index?.familyId;
+  if (!familyId) {
+    try {
+      const families = await firestore().collection('families').get();
+      for (const family of families.docs) {
+        const snap = await family.ref.collection('waLinkCodes')
+          .doc(hash).get();
+        if (snap.exists) { familyId = family.id; break; }
+      }
+    } catch (e) {
+      console.error('gagal memindai kode daftar:', e.message);
+      return reply('Maaf, lagi ada gangguan. Coba lagi sebentar ya.');
+    }
+  }
+  if (!familyId) return fail();
   const fam = await loadFamily(familyId);
+  // Dokumen kode di keluarga adalah kebenaran terakhir (sekali
+  // pakai, kedaluwarsa); indeks hanya penunjuk keluarganya.
+  const codeSnap = await fam.family.collection('waLinkCodes')
+    .doc(hash).get();
+  const memberId = codeSnap.exists ? validLinkCode(codeSnap.data()) : null;
+  if (!memberId) return fail();
   const member = fam.members.find((m) => m.id === memberId);
   if (!member || member.role === 'child') return fail();
 
+  let prevIndex = null;
+  try {
+    const snap = await firestore().collection('waPhoneIndex')
+      .doc(phoneHash(number)).get();
+    if (snap.exists) prevIndex = snap.data();
+  } catch (e) {
+    console.error('gagal membaca indeks nomor bot:', e.message);
+    return reply('Maaf, lagi ada gangguan. Coba lagi sebentar ya.');
+  }
+  const oldLink = fam.links.find((l) => l.memberId === memberId);
   const batch = firestore().batch();
   batch.set(fam.family.collection('waLinks').doc(memberId), {
     phone: number, familyId, revoked: false, source: 'code',
     linkedAt: FieldValue.serverTimestamp(),
   });
-  batch.update(codeDoc.ref, { usedAt: FieldValue.serverTimestamp() });
+  batch.update(codeSnap.ref, { usedAt: FieldValue.serverTimestamp() });
+  batch.set(firestore().collection('waLinkCodeIndex').doc(hash), {
+    familyId, memberId, codeHash: hash,
+    usedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  batch.set(firestore().collection('waPhoneIndex')
+    .doc(phoneHash(number)), {
+    familyId, memberId, revoked: false, linkedAtMs: Date.now(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
   // Satu nomor hanya untuk satu anggota: tautan lama nomor ini di
-  // keluarga mana pun dicabut.
-  const samePhone = await firestore().collectionGroup('waLinks')
-    .where('phone', '==', number).get();
-  for (const doc of samePhone.docs) {
-    if (doc.ref.path !==
-        `${fam.family.path}/waLinks/${memberId}` && !doc.data().revoked) {
-      batch.update(doc.ref, { revoked: true });
-    }
+  // keluarga lain dicabut, dan indeks nomor lama anggota ini mati.
+  if (prevIndex && !prevIndex.revoked &&
+      (prevIndex.familyId !== familyId ||
+       prevIndex.memberId !== memberId)) {
+    batch.set(firestore().collection('families')
+      .doc(prevIndex.familyId).collection('waLinks')
+      .doc(prevIndex.memberId), { revoked: true }, { merge: true });
+  }
+  if (oldLink?.phone && oldLink.phone !== number) {
+    batch.set(firestore().collection('waPhoneIndex')
+      .doc(phoneHash(oldLink.phone)), {
+      familyId, memberId, revoked: true,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
   }
   await batch.commit();
   return reply([
@@ -450,7 +546,7 @@ async function start() {
   });
 }
 
-seedEnvLinks();
+seedEnvLinks().then(seedPhoneIndex);
 if (ALLOWLIST.size === 0) {
   console.warn('WA_NUMBERS kosong: pengirim hanya dari pendaftaran kode.');
 }

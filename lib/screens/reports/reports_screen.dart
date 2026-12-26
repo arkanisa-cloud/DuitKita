@@ -22,7 +22,7 @@ class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
 
   Future<void> _pickCustomRange(BuildContext context, WidgetRef ref) async {
-    final now = DateTime.now();
+    final now = duitNow();
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2000),
@@ -47,7 +47,7 @@ class ReportsScreen extends ConsumerWidget {
     final customRange = ref.watch(reportCustomRangeProvider);
     final members = ref.watch(membersProvider).value ?? [];
     final categories = ref.watch(categoriesProvider).value ?? [];
-    final now = DateTime.now();
+    final now = duitNow();
     final (start, end) = reportRange(timeOption, customRange, now);
     final periodLabel = switch (timeOption) {
       TimeRangeOption.thisMonth => formatBulanTahun(now),

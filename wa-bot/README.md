@@ -12,8 +12,10 @@ bot hanya membuka koneksi keluar ke WhatsApp dan Firestore.
 Hak sama seperti aplikasi dan ditegakkan di server: semua peran,
 termasuk Papa/Mama, hanya mencatat untuk dirinya dan Adek.
 Satu nomor bot melayani banyak keluarga: pengirim dikenali dari
-tautan nomornya (waLinks lintas keluarga), dan semua baca/tulis
-memakai data keluarga pengirim itu saja. Nomor asing diabaikan
+indeks global waPhoneIndex/{hash nomor} yang dibaca langsung by-id
+(bukan query grup koleksi, yang butuh index console dan membuat
+bot 1.2.0 error), dan semua baca/tulis memakai data keluarga
+pengirim itu saja. Nomor asing diabaikan
 diam-diam, kecuali perintah pendaftaran. Pesan grup, status, dan
 pesan dari nomor bot sendiri diabaikan.
 

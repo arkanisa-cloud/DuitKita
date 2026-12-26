@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:duitkita/core/duit_theme.dart';
 import 'package:duitkita/core/enums.dart';
+import 'package:duitkita/core/transaction_logic.dart';
 import 'package:duitkita/models/category_model.dart';
 import 'package:duitkita/models/member_model.dart';
 import 'package:duitkita/models/transaction_model.dart';
@@ -19,7 +20,11 @@ import 'package:material_ui/material_ui.dart';
 /// Golden visual acuan FigCraft 00-05 dengan data contoh desain.
 /// Jalankan: flutter test --update-goldens test/golden_design_test.dart
 void main() {
-  final now = DateTime.now();
+  // Tanggal dibekukan: golden dibuat 25 Des 2026 dan teks tanggal
+  // di layar tidak boleh membuat test gagal di hari lain.
+  final now = DateTime(2026, 12, 25, 10);
+  setUp(() => duitClock = () => now);
+  tearDown(() => duitClock = DateTime.now);
   DateTime day(int offset) =>
       DateTime(now.year, now.month, now.day).subtract(Duration(days: offset));
 

@@ -3,6 +3,14 @@
 // hash SHA-256 (id dokumen waLinkCodes); waLinks/{memberId} memetakan
 // nomor ke anggota, revoked=true berarti dicabut dan tidak boleh
 // hidup lagi dari allowlist env lama.
+//
+// PENTING (bug 1.2.0, 26 Des 2026): query collectionGroup equality
+// (waLinks phone / waLinkCodes codeHash) butuh index COLLECTION_GROUP
+// yang dibuat manual di Firebase Console; emulator tidak menangkapnya
+// dan bot asli membalas "lagi ada gangguan". Jangan pakai lagi tanpa
+// index ter-deploy. Jalurnya indeks global by-id: bot membaca
+// waPhoneIndex/{sha256(nomor)} dan waLinkCodeIndex/{hash kode}
+// langsung, tanpa query.
 import { createHash } from 'node:crypto';
 
 export function codeHash(code) {
@@ -46,11 +54,60 @@ export function resolveSender({ number, links = [], members = [], allowlist }) {
   return member;
 }
 
-/// Dari kandidat waLinks lintas keluarga untuk satu nomor, pilih
-/// tautan aktifnya. Nomor yang pindah keluarga: tautan aktif menang
-/// atas penanda revoked lama; hanya revoked berarti tidak dilayani.
-export function pickLink(candidates = []) {
-  return candidates.find((c) => !c.revoked) ?? null;
+/// Id dokumen waPhoneIndex untuk satu nomor: hash, bukan nomor polos,
+/// supaya indeks global tidak menjadi daftar nomor keluarga.
+export function phoneHash(number) {
+  return createHash('sha256').update(String(number)).digest('hex');
+}
+
+/// Rencana seed/migrasi waPhoneIndex dari hasil pindai langsung
+/// families/*/waLinks (bukan collectionGroup). scanned: tautan semua
+/// keluarga {familyId, memberId, phone, revoked, linkedAtMs};
+/// existing: Map hash -> dokumen indeks yang sudah ada. Indeks yang
+/// lebih baru tidak ditimpa; nomor yang hanya revoked ditulis sebagai
+/// penanda revoked supaya tidak hidup lagi dari allowlist env.
+export function planPhoneIndex(scanned = [], existing = new Map()) {
+  const byPhone = new Map();
+  for (const link of scanned) {
+    if (!link.phone || !link.familyId || !link.memberId) continue;
+    const list = byPhone.get(link.phone) ?? [];
+    list.push(link);
+    byPhone.set(link.phone, list);
+  }
+  const writes = [];
+  for (const [phone, links] of byPhone) {
+    const hash = phoneHash(phone);
+    const current = existing.get(hash);
+    const newest = (list) => list.reduce((a, b) =>
+      (b.linkedAtMs ?? 0) > (a.linkedAtMs ?? 0) ? b : a);
+    const active = links.filter((l) => !l.revoked);
+    if (active.length) {
+      const link = newest(active);
+      const same = current && !current.revoked &&
+        current.familyId === link.familyId &&
+        current.memberId === link.memberId;
+      if (same) continue;
+      // Indeks lain yang lebih baru menang (pendaftaran ulang sesudah
+      // pindai ini tidak boleh ditimpa data lama).
+      if (current && (current.linkedAtMs ?? 0) > (link.linkedAtMs ?? 0)) {
+        continue;
+      }
+      writes.push({
+        hash, familyId: link.familyId, memberId: link.memberId,
+        revoked: false, linkedAtMs: link.linkedAtMs ?? 0,
+      });
+    } else {
+      const link = newest(links);
+      if (current?.revoked) continue;
+      if (current && !(current.familyId === link.familyId &&
+          current.memberId === link.memberId)) continue;
+      writes.push({
+        hash, familyId: link.familyId, memberId: link.memberId,
+        revoked: true, linkedAtMs: link.linkedAtMs ?? 0,
+      });
+    }
+  }
+  return writes;
 }
 
 /// Tautan awal dari allowlist env supaya status di aplikasi jujur:
