@@ -81,7 +81,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _memberId = existing?.forMemberId ?? widget.initialMemberId;
     _fromId = existing?.fromMemberId;
     _toId = existing?.toMemberId;
-    _date = existing?.date ?? DateTime.now();
+    _date = existing?.date ?? duitNow();
     _wallet = (existing?.wallet.isNotEmpty ?? false)
         ? existing!.wallet
         : _walletOptions.first;
@@ -112,7 +112,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       context: context,
       initialDate: _date,
       firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      lastDate: duitNow().add(const Duration(days: 365)),
     );
     if (picked != null) setState(() => _date = picked);
   }
@@ -350,9 +350,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     required List<CategoryModel> allCategories,
   }) {
     final isToday =
-        _date.year == DateTime.now().year &&
-        _date.month == DateTime.now().month &&
-        _date.day == DateTime.now().day;
+        _date.year == duitNow().year &&
+        _date.month == duitNow().month &&
+        _date.day == duitNow().day;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
       children: [

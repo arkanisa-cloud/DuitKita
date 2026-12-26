@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:duitkita/core/duit_theme.dart';
 import 'package:duitkita/core/enums.dart';
+import 'package:duitkita/core/transaction_logic.dart';
 import 'package:duitkita/models/category_model.dart';
 import 'package:duitkita/models/member_model.dart';
 import 'package:duitkita/models/user_model.dart';
@@ -31,6 +32,9 @@ class _FakeMemberService extends MemberService {
 }
 
 void main() {
+  // Bekukan tanggal seperti golden desain (25 Des 2026).
+  setUp(() => duitClock = () => DateTime(2026, 12, 25, 10));
+  tearDown(() => duitClock = DateTime.now);
   final members = [
     MemberModel(
       id: 'papa',

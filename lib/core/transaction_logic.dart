@@ -1,7 +1,14 @@
 import '../models/member_model.dart';
+
 import '../models/transaction_model.dart';
 import '../models/user_model.dart';
 import 'enums.dart';
+
+/// Jam aplikasi untuk tampilan bertanggal. Test golden membekukannya
+/// lewat [duitClock] supaya teks tanggal tidak berubah tiap hari dan
+/// golden tidak gagal hanya karena hari berganti.
+DateTime Function() duitClock = DateTime.now;
+DateTime duitNow() => duitClock();
 
 /// Hak catat/ubah mengikuti Firestore Rules (keputusan Arkan 25 Des
 /// 2026): semua peran, termasuk orang tua, hanya mencatat/mengubah/

@@ -50,7 +50,7 @@ class HomeScreen extends ConsumerWidget {
     final members = ref.watch(membersProvider).value ?? [];
     final categories = ref.watch(categoriesProvider).value ?? [];
     final user = ref.watch(currentUserDocProvider).value;
-    final now = DateTime.now();
+    final now = duitNow();
     final self = members.where((m) => m.id == user?.memberId).firstOrNull;
     final greetingName = self?.name ?? user?.name ?? '';
 
