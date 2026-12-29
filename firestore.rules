@@ -193,7 +193,7 @@ service cloud.firestore {
                  request.resource.data.get('memberId', null),
                  request.resource.data.get('role', null)))
       );
-      allow update: if signedIn() && request.auth.uid == uid && (
+      allow update: if signedIn() && ((request.auth.uid == uid && (
         // Ganti nama/email akun sendiri saja.
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['name', 'email'])
@@ -206,15 +206,15 @@ service cloud.firestore {
                  request.resource.data.get('familyId', null),
                  request.resource.data.get('memberId', null),
                  request.resource.data.get('role', null)))
+      ))
         // Pengelola melepas akun anggota yang dihapus/dikembalikan
         // jadi profil anak: hanya mengosongkan kaitan keluarga.
-        || (signedIn() && request.auth.uid != uid
+        || (request.auth.uid != uid
             && resource.data.get('familyId', null) is string
             && isParentOf(resource.data.familyId)
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['familyId', 'memberId', 'role', 'access'])
-            && noFamilyFields(request.resource.data))
-      );
+            && noFamilyFields(request.resource.data));
       allow delete: if false;
     }
 
