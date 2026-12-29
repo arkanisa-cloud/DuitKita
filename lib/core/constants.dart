@@ -16,6 +16,11 @@ class FirestorePaths {
   // waPhoneIndex/{hash nomor}.
   static const String waLinkCodeIndex = 'waLinkCodeIndex';
   static const String waPhoneIndex = 'waPhoneIndex';
+
+  // Bot nomor sendiri: status/QR di families/{id}/waBotPrivate/main,
+  // permintaan pairing/putus top-level waBotRequests/{familyId}.
+  static const String waBotPrivate = 'waBotPrivate';
+  static const String waBotRequests = 'waBotRequests';
 }
 
 /// Default member colors for new members.

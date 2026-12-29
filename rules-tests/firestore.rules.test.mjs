@@ -86,6 +86,12 @@ beforeEach(async () => {
       familyId: FAM, role: 'sibling', memberName: 'Kakak', isUsed: false, createdBy: 'uid-papa',
       expiredAt: Timestamp.fromMillis(Date.now() - day),
     });
+    await setDoc(doc(db, `families/${FAM}/waBotPrivate/main`), {
+      status: 'menunggu_qr', qrPng: 'data:image/png;base64,uji',
+    });
+    await setDoc(doc(db, 'families/keluarga2/waBotPrivate/main'), {
+      status: 'terhubung', maskedPhone: '0812••••7890',
+    });
     await setDoc(doc(db, `families/${FAM}/waLinks/papa`), {
       phone: '6281100000001', familyId: FAM, revoked: false, source: 'env',
     });
@@ -475,4 +481,42 @@ test('indeks global bot: tidak terbaca user, buat kode dan cabut sesuai hak', as
     { revoked: true }));
   await assertFails(deleteDoc(doc(papa(), `waPhoneIndex/${'e'.repeat(64)}`)));
   await assertFails(getDoc(doc(papa(), `waPhoneIndex/${'e'.repeat(64)}`)));
+});
+
+test('bot nomor sendiri: QR/status hanya keluarga sendiri, pairing orang tua saja', async () => {
+  // Anggota keluarga membaca status/QR keluarganya (Kakak boleh lihat).
+  await assertSucceeds(getDoc(doc(papa(), `families/${FAM}/waBotPrivate/main`)));
+  await assertSucceeds(getDoc(doc(kakak(), `families/${FAM}/waBotPrivate/main`)));
+  // Keluarga B tidak bisa membaca QR/status keluarga A, dan sebaliknya.
+  await assertFails(getDoc(doc(luar(), `families/${FAM}/waBotPrivate/main`)));
+  await assertFails(getDoc(doc(papa(), 'families/keluarga2/waBotPrivate/main')));
+  await assertFails(getDocs(collection(luar(), `families/${FAM}/waBotPrivate`)));
+  // Aplikasi tidak bisa menulis status/QR (itu wilayah bot).
+  await assertFails(setDoc(doc(papa(), `families/${FAM}/waBotPrivate/main`), {
+    status: 'terhubung',
+  }));
+  // Orang tua meminta pairing dan putus.
+  await assertSucceeds(setDoc(doc(papa(), `waBotRequests/${FAM}`), {
+    action: 'pair', requestedBy: 'uid-papa', requestedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(papa(), `waBotRequests/${FAM}`), {
+    action: 'disconnect', requestedBy: 'uid-papa',
+    requestedAt: serverTimestamp(),
+  }));
+  // Kakak tidak bisa menghubungkan/memutuskan, keluarga lain juga tidak.
+  await assertFails(setDoc(doc(kakak(), `waBotRequests/${FAM}`), {
+    action: 'pair', requestedBy: 'uid-kakak', requestedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(luar(), `waBotRequests/${FAM}`), {
+    action: 'pair', requestedBy: 'uid-luar', requestedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(papa(), 'waBotRequests/keluarga2'), {
+    action: 'pair', requestedBy: 'uid-papa', requestedAt: serverTimestamp(),
+  }));
+  // Aksi tidak dikenal dan kolom ekstra ditolak; permintaan tidak terbaca user.
+  await assertFails(setDoc(doc(papa(), `waBotRequests/${FAM}`), {
+    action: 'restart', requestedBy: 'uid-papa',
+    requestedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(papa(), `waBotRequests/${FAM}`)));
 });

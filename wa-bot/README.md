@@ -19,6 +19,23 @@ pengirim itu saja. Nomor asing diabaikan
 diam-diam, kecuali perintah pendaftaran. Pesan grup, status, dan
 pesan dari nomor bot sendiri diabaikan.
 
+## Dua pilihan nomor bot
+
+- **Nomor bot disediakan**: satu nomor bersama melayani banyak
+  keluarga, anggota mendaftar pakai kode (di bawah).
+- **Nomor bot sendiri**: keluarga menyiapkan nomor WhatsApp khusus
+  bot (bukan nomor pribadi), orang tua menekan "Hubungkan nomor
+  sendiri" di aplikasi lalu memindai QR yang tampil. Manager
+  menjalankan sesi Baileys terpisah per keluarga (folder
+  `auth-private/{familyId}`), status/QR di
+  `families/{id}/waBotPrivate/main`, permintaan di
+  `waBotRequests/{familyId}`. Bot pribadi hanya melayani anggota
+  keluarga pemiliknya yang sudah terdaftar; `daftar KODE` tidak
+  berlaku di sana. Putuskan dari aplikasi menghapus sesi. Restart
+  manager memulihkan sesi yang pernah terhubung tanpa pairing ulang.
+  Sesi tetap di server kami: lebih terisolasi, bukan sepenuhnya
+  privat seperti bot di perangkat keluarga sendiri.
+
 ## Pendaftaran mandiri (multi-keluarga)
 
 Keluarga baru memasang aplikasi, membuat keluarganya sendiri, lalu

@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import '../core/constants.dart';
 import '../core/exceptions.dart';
 import '../models/wa_link_model.dart';
+import '../models/wa_private_bot_model.dart';
 
 /// Pendaftaran mandiri bot WhatsApp: aplikasi membuat kode 8 karakter
 /// yang hanya tersimpan sebagai hash SHA-256 (id dokumen waLinkCodes),
@@ -112,6 +113,54 @@ class WaLinkService {
       await batch.commit();
     } on FirebaseException catch (e) {
       throw AppException('Gagal mencabut tautan bot: ${e.message}');
+    }
+  }
+
+  /// Status bot nomor sendiri keluarga ini (ditulis bot server).
+  Stream<WaPrivateBotModel> watchPrivateBot(String familyId) {
+    return _firestore
+        .collection(FirestorePaths.families)
+        .doc(familyId)
+        .collection(FirestorePaths.waBotPrivate)
+        .doc('main')
+        .snapshots()
+        .map(
+          (doc) => doc.exists
+              ? WaPrivateBotModel.fromFirestore(doc)
+              : const WaPrivateBotModel(),
+        );
+  }
+
+  /// Minta bot server menerbitkan QR pairing nomor sendiri.
+  /// Hanya orang tua (ditegakkan Firestore Rules).
+  Future<void> requestPrivatePairing({
+    required String familyId,
+    required String requestedBy,
+  }) => _requestPrivateBot(familyId, requestedBy, 'pair');
+
+  /// Minta bot server memutuskan sesi nomor sendiri dan menghapus
+  /// auth-nya. Hanya orang tua (ditegakkan Firestore Rules).
+  Future<void> requestPrivateDisconnect({
+    required String familyId,
+    required String requestedBy,
+  }) => _requestPrivateBot(familyId, requestedBy, 'disconnect');
+
+  Future<void> _requestPrivateBot(
+    String familyId,
+    String requestedBy,
+    String action,
+  ) async {
+    try {
+      await _firestore
+          .collection(FirestorePaths.waBotRequests)
+          .doc(familyId)
+          .set({
+            'action': action,
+            'requestedBy': requestedBy,
+            'requestedAt': FieldValue.serverTimestamp(),
+          });
+    } on FirebaseException catch (e) {
+      throw AppException('Permintaan bot belum terkirim: ${e.message}');
     }
   }
 }

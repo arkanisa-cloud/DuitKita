@@ -21,6 +21,13 @@ memperbaiki bug 1.2.0: pencarian pengirim/kode memakai query grup
 koleksi yang butuh index console sehingga bot asli error; sekarang
 bot membaca indeks global waPhoneIndex/waLinkCodeIndex langsung
 by-id, dengan allowlist env sebagai cadangan keluarga lama.
+Versi 1.2.3 menambah pilihan nomor bot sendiri: selain nomor bot
+disediakan (bersama, daftar pakai kode), keluarga bisa menghubungkan
+nomor WhatsApp khusus bot miliknya sendiri dengan memindai QR di
+aplikasi. Hanya orang tua yang menghubungkan/memutuskan, Kakak hanya
+melihat status. Bot nomor sendiri hanya melayani anggota keluarga
+pemiliknya yang nomornya sudah terdaftar; pendaftaran nomor anggota
+tetap lewat nomor bersama. Nomor khusus bot, bukan nomor pribadi.
 Dokumen ini adalah
 sumber kebenaran kebutuhan produk; perubahan keputusan dicatat di sini.
 

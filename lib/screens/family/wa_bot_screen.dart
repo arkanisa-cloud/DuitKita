@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,11 +10,14 @@ import '../../core/wa_bot_link.dart';
 import '../../models/member_model.dart';
 import '../../models/user_model.dart';
 import '../../models/wa_link_model.dart';
+import '../../models/wa_private_bot_model.dart';
 import '../../services/wa_link_service.dart';
 
-/// Layar Bot WhatsApp: siapa yang nomornya sudah terhubung ke bot,
-/// buat kode daftar untuk anggota dewasa, dan cabut tautan.
-/// Orang tua mengelola semua anggota dewasa, Kakak hanya dirinya.
+/// Layar Bot WhatsApp, dua pilihan: nomor bot disediakan (daftar
+/// pakai kode, orang tua mengelola semua anggota dewasa, Kakak
+/// hanya dirinya) dan nomor bot sendiri keluarga (hubungkan pakai
+/// QR, hanya orang tua yang menghubungkan/memutuskan, Kakak hanya
+/// melihat status).
 class WaBotScreen extends StatelessWidget {
   final UserModel user;
   final List<MemberModel> members;
@@ -187,6 +192,203 @@ class WaBotScreen extends StatelessWidget {
     }
   }
 
+
+  bool get _isParent => user.role == UserRole.parent;
+
+  Future<void> _pairPrivate(BuildContext context) async {
+    try {
+      await service.requestPrivatePairing(
+        familyId: user.familyId!,
+        requestedBy: user.uid,
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Menyiapkan QR. Tunggu sebentar ya.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'QR belum bisa disiapkan. Coba lagi sebentar.',
+              ),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _disconnectPrivate(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Putuskan bot nomor sendiri?'),
+        content: const Text(
+          'Sesi bot nomor sendiri dihapus dari server. Keluarga '
+          'tetap bisa memakai nomor bot yang disediakan.',
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(96, 52)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DuitColors.expense,
+              minimumSize: const Size(120, 52),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Putuskan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await service.requestPrivateDisconnect(
+        familyId: user.familyId!,
+        requestedBy: user.uid,
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bot nomor sendiri diputuskan.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'Belum bisa memutuskan. Coba lagi sebentar.',
+              ),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _sectionTitle(String text) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 19,
+      fontWeight: FontWeight.w700,
+      color: DuitColors.ink,
+    ),
+  );
+
+  Widget _privateBotCard(BuildContext context) {
+    return StreamBuilder<WaPrivateBotModel>(
+      stream: service.watchPrivateBot(user.familyId!),
+      builder: (context, snapshot) {
+        final bot = snapshot.data ?? const WaPrivateBotModel();
+        final waiting = bot.status == 'menunggu_qr';
+        return DuitCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _sectionTitle('Nomor bot sendiri'),
+              const SizedBox(height: 6),
+              const Text(
+                'Keluarga memakai nomor WhatsApp khusus bot milik '
+                'sendiri. Siapkan nomor khusus untuk bot, jangan '
+                'nomor pribadi Papa atau Mama.',
+                style: TextStyle(fontSize: 15, color: DuitColors.muted),
+              ),
+              const SizedBox(height: 14),
+              if (snapshot.hasError)
+                const Text(
+                  'Status bot nomor sendiri belum termuat. Periksa '
+                  'koneksi lalu kembali lagi.',
+                  style: TextStyle(fontSize: 15, color: DuitColors.ink),
+                )
+              else if (bot.isConnected) ...[
+                Text(
+                  'Terhubung • ${bot.maskedPhone ?? ''}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: DuitColors.income,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Bot ini hanya melayani anggota keluarga ini yang '
+                  'nomornya sudah terdaftar di bawah.',
+                  style: TextStyle(fontSize: 14, color: DuitColors.muted),
+                ),
+              ] else if (waiting) ...[
+                if (bot.hasFreshQr) ...[
+                  Center(
+                    child: Image.memory(
+                      base64Decode(bot.qrPng!.split(',').last),
+                      width: 240,
+                      height: 240,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Kode QR menghubungkan bot nomor sendiri',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Di HP nomor khusus bot, buka WhatsApp > '
+                    'Perangkat tertaut > Tautkan perangkat, lalu '
+                    'pindai QR ini. QR berganti otomatis.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: DuitColors.muted),
+                  ),
+                ] else
+                  const Text(
+                    'Menyiapkan QR. Tunggu sebentar, QR akan muncul '
+                    'di sini dan berganti otomatis.',
+                    style: TextStyle(fontSize: 15, color: DuitColors.ink),
+                  ),
+              ] else
+                const Text(
+                  'Belum terhubung.',
+                  style: TextStyle(fontSize: 15, color: DuitColors.muted),
+                ),
+              const SizedBox(height: 14),
+              if (!_isParent)
+                const Text(
+                  'Menghubungkan dan memutuskan bot nomor sendiri '
+                  'hanya bisa dilakukan Papa atau Mama.',
+                  style: TextStyle(fontSize: 14, color: DuitColors.muted),
+                )
+              else if (bot.isConnected || waiting)
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    foregroundColor: DuitColors.expense,
+                  ),
+                  onPressed: () => _disconnectPrivate(context),
+                  child: const Text('Putuskan'),
+                )
+              else
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    backgroundColor: DuitColors.blue,
+                  ),
+                  onPressed: () => _pairPrivate(context),
+                  child: const Text('Hubungkan nomor sendiri'),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final adults = members.where((m) => m.role != MemberRole.child).toList();
@@ -203,6 +405,8 @@ class WaBotScreen extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
               children: [
+                _sectionTitle('Nomor bot disediakan'),
+                const SizedBox(height: 6),
                 const Text(
                   'Nomor yang terhubung bisa mencatat dan bertanya '
                   'saldo lewat chat ke bot DuitKita.',
@@ -258,6 +462,8 @@ class WaBotScreen extends StatelessWidget {
                   '0851-5744-3676. Nomor lama otomatis terganti.',
                   style: TextStyle(fontSize: 14, color: DuitColors.muted),
                 ),
+                const SizedBox(height: 22),
+                _privateBotCard(context),
               ],
             );
           },
