@@ -77,7 +77,8 @@ test('panduan dan bantuan menyebut perintah nyata', () => {
   assert.match(answer('tur'), /Lihat tur lagi/);
   assert.match(helpText('Mama'), /Halo Mama!/);
   assert.match(helpText('Mama'), /• saldo/);
-  assert.match(unknownText(), /belum paham/);
+  assert.match(unknownText(), /belum nyambung/);
+  assert.doesNotMatch(unknownText(), /maaf/i);
   assert.match(unknownText(), /• ringkasan/);
 });
 

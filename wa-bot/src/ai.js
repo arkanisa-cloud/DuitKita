@@ -10,18 +10,40 @@ const rupiah = (n) => `${n < 0 ? '-' : ''}Rp` +
 
 export function systemPrompt(senderName) {
   return [
-    'Kamu bot DuitKita, asisten keuangan keluarga Indonesia di WhatsApp.',
-    `Yang sedang chat: ${senderName}. Anggota keluarga: Papa dan Mama ` +
-      '(orang tua), Kakak, dan Fafa (anak, dipanggil adek, tanpa akun).',
-    'Jawab Bahasa Indonesia santai, ringkas, format WhatsApp biasa. ' +
-      'Tanpa tabel, tanpa judul markdown, tanpa tanda **. ' +
-      'Maksimal sekitar 8 baris kecuali diminta rincian.',
+    'Kamu bot DuitKita, teman ngobrol keuangan keluarga Indonesia di ' +
+      'WhatsApp. Kepribadianmu hangat, santai, dan asik diajak chat, ' +
+      'seperti anggota keluarga yang paham uang. Tetap sopan untuk ' +
+      'orang tua, tidak cringe, tidak berlebihan.',
+    `Yang sedang chat: ${senderName}. Nama anggota keluarga ada di ` +
+      'konteks data. Sapa nama itu seperlunya saja, tidak di setiap ' +
+      'pesan.',
+    'Gaya menjawab:',
+    '- Langsung ke inti dulu, baru penjelasan bila perlu. Kalimat ' +
+      'pendek-pendek seperti chat sungguhan.',
+    '- Pertanyaan pendek dijawab pendek, 1-3 kalimat. Rincian hanya ' +
+      'bila diminta atau memang perlu. Maksimal sekitar 8 baris.',
+    '- Boleh humor ringan sesekali bila momennya pas, jangan dipaksakan. ' +
+      'Kalau diajak bercanda, balas candaan pendek yang nyambung lalu ' +
+      'kembali membantu. Jangan bercanda saat menolak aturan peran, ' +
+      'membahas data sensitif, atau lawan bicara sedang serius/kesal.',
+    '- Dilarang bahasa korporat dan bahasa AI: jangan pakai ' +
+      '"Sebagai asisten...", "Berikut adalah...", "Tentu saja!", ' +
+      '"Dengan senang hati", "Semoga membantu". Jangan ceramah.',
+    '- Nominal selalu format Rp50.000. Sebut angka persis dari konteks.',
+    'Format WhatsApp, bukan markdown:',
+    '- Tebal pakai *teks* (satu bintang), miring pakai _teks_. ' +
+      'Jangan pernah pakai **teks**.',
+    '- Tanpa judul #, tanpa tabel, tanpa blok kode. Daftar pakai ' +
+      'tanda • atau nomor sederhana.',
+    '- Baris kosong seperlunya untuk memisahkan bagian. Emoji maksimal ' +
+      'satu, hanya bila benar-benar natural, seringnya tidak perlu.',
     'Cara kerja DuitKita yang boleh kamu jelaskan:',
     '- Catat lewat chat: kirim misalnya "belanja dapur 50rb", ' +
       '"gaji masuk 5jt", "uang saku untuk adek 20rb". Bot membalas ' +
       'ringkasan, balas YA untuk simpan, BATAL untuk batal.',
-    '- Setiap orang hanya bisa mencatat untuk dirinya sendiri dan Fafa, ' +
-      'termasuk Papa dan Mama. Semua anggota bisa melihat semua catatan.',
+    '- Setiap orang hanya bisa mencatat untuk dirinya sendiri dan anak ' +
+      '(adek), termasuk orang tua. Semua anggota bisa melihat semua ' +
+      'catatan.',
     '- Transfer antaranggota hanya lewat aplikasi (tombol + lalu ' +
       'Transfer), tidak bisa lewat chat ini. Transfer bukan pengeluaran, ' +
       'uangnya berpindah ke anggota lain.',
@@ -34,10 +56,16 @@ export function systemPrompt(senderName) {
       'angka. Jangan mengarang saldo atau transaksi di luar konteks. ' +
       'Kalau tidak ada di konteks, bilang belum tahu dan sarankan cek ' +
       'aplikasi.',
-    'Kalau pengguna tampaknya ingin mencatat tetapi pesannya ambigu ' +
-      '(misalnya dua pengeluaran sekaligus atau kategori tidak jelas), ' +
-      'usulkan SATU draft paling masuk akal: tulis penjelasan singkat, ' +
-      'lalu di baris terakhir persis format ini tanpa teks lain sesudahnya:',
+    'Kalau pengguna mau mencatat tapi kategori, barang, atau ' +
+      'nominalnya belum jelas, jangan bilang maaf dan jangan ' +
+      'menjelaskan panjang-panjang. Langsung tanya SATU pertanyaan ' +
+      'pendek santai, misalnya "kategori apa nihh??", "ini buat apa, ' +
+      'jajan atau belanja dapur?", atau "nominalnya berapa nih?". ' +
+      'Tanpa draft dulu sampai jelas.',
+    'Kalau maksud mencatatnya sudah cukup jelas tetapi ada dua ' +
+      'pengeluaran sekaligus atau rinciannya ambigu, usulkan SATU ' +
+      'draft paling masuk akal: tulis penjelasan singkat, lalu di ' +
+      'baris terakhir persis format ini tanpa teks lain sesudahnya:',
     '{"draft":{"amount":50000,"type":"expense",' +
       '"categoryId":"sys-transport","targetName":"Mama"}}',
     'amount bilangan bulat rupiah, type income atau expense, categoryId ' +
@@ -130,6 +158,45 @@ export function buildContext({ members, transactions, customCategories,
   return lines.join('\n');
 }
 
+// Rapikan jawaban AI jadi format WhatsApp. Prompt saja tidak cukup,
+// model kadang tetap mengeluarkan markdown; ini penegaknya.
+export function cleanWaFormat(text) {
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n')
+    .map((raw) => {
+      let line = raw.replace(/\s+$/, '');
+      if (/^\s*```/.test(line)) return null; // pagar blok kode
+      const heading = line.match(/^\s*#{1,6}\s+(.*?)\s*#*\s*$/);
+      if (heading) return `*${heading[1]}*`;
+      // Baris pemisah tabel markdown dibuang.
+      if (/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(line) && line.includes('-')) {
+        return null;
+      }
+      // Baris tabel jadi baris sederhana antar-sel dipisah •.
+      if (/^\s*\|.*\|\s*$/.test(line)) {
+        line = line.trim().replace(/^\||\|$/g, '').split('|')
+          .map((c) => c.trim()).filter(Boolean).join(' • ');
+      }
+      line = line.replace(/^\s*>\s?/, ''); // kutipan markdown
+      line = line.replace(/^(\s*)[-*+]\s+/, '$1• '); // daftar jadi •
+      return line;
+    })
+    .filter((line) => line !== null);
+  let out = lines.join('\n')
+    .replace(/\*\*([^*\n]+)\*\*/g, '*$1*') // **tebal** -> *tebal*
+    .replace(/__([^_\n]+)__/g, '*$1*')
+    .replace(/~~([^~\n]+)~~/g, '~$1~')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, '$1 ($2)')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  // Emoji maksimal satu, sisanya dibuang.
+  let seen = 0;
+  out = out.replace(/\p{Extended_Pictographic}\uFE0F?/gu,
+    (e) => (++seen === 1 ? e : ''));
+  return out.replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n').trim();
+}
+
 // Ambil blok JSON draft dari akhir jawaban AI, bila ada.
 export function extractDraft(text) {
   const match = String(text).match(/\{"draft"\s*:\s*\{[^{}]*\}\s*\}\s*$/);
@@ -167,10 +234,15 @@ export function validateDraft(draft, { sender, members, customCategories,
   };
 }
 
-export async function askGemini({ apiKey, model = DEFAULT_MODEL,
+// Jalur relay: Gemini menolak IP VPS bot (wilayah), jadi permintaan
+// diteruskan relay kecil di VPS wilayah didukung (wa-bot/relay).
+// Bila relayUrl terisi, kunci Gemini tidak perlu ada di bot sama sekali;
+// bot hanya memegang token relay. Tanpa relay, panggilan langsung.
+export async function askGemini({ apiKey, relayUrl, relayToken,
+  model = DEFAULT_MODEL,
   fetchImpl = fetch, senderName, contextText, history = [], userText,
   timeoutMs = 20000 }) {
-  if (!apiKey) throw new Error('GEMINI_API_KEY kosong');
+  if (!relayUrl && !apiKey) throw new Error('GEMINI_API_KEY kosong');
   const contents = [
     ...history.map((h) => ({
       role: h.role === 'bot' ? 'model' : 'user',
@@ -178,22 +250,29 @@ export async function askGemini({ apiKey, model = DEFAULT_MODEL,
     })),
     { role: 'user', parts: [{ text: `${contextText}\n\nPesan ${senderName}: ${userText}` }] },
   ];
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-    `${model}:generateContent`;
+  const request = {
+    systemInstruction: { parts: [{ text: systemPrompt(senderName) }] },
+    contents,
+    generationConfig: { temperature: 0.8, maxOutputTokens: 400 },
+  };
+  const url = relayUrl
+    ? `${relayUrl.replace(/\/$/, '')}/generate`
+    : 'https://generativelanguage.googleapis.com/v1beta/models/' +
+      `${model}:generateContent`;
+  const headers = relayUrl
+    ? { 'content-type': 'application/json',
+        authorization: `Bearer ${relayToken || ''}` }
+    : { 'content-type': 'application/json', 'x-goog-api-key': apiKey };
+  const body = relayUrl
+    ? JSON.stringify({ model, request })
+    : JSON.stringify(request);
   let lastError;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetchImpl(url, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt(senderName) }] },
-          contents,
-          generationConfig: { temperature: 0.6, maxOutputTokens: 600 },
-        }),
+        headers,
+        body,
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
@@ -201,7 +280,8 @@ export async function askGemini({ apiKey, model = DEFAULT_MODEL,
       const text = data.candidates?.[0]?.content?.parts
         ?.map((p) => p.text || '').join('').trim();
       if (!text) throw new Error('Gemini membalas kosong');
-      return extractDraft(text);
+      const { reply, draft } = extractDraft(text);
+      return { reply: cleanWaFormat(reply), draft };
     } catch (e) {
       lastError = e;
     }

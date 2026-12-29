@@ -44,6 +44,17 @@ mungkin.
   di 1.2.0.
 - Nomor yang dicabut ditandai revoked dan tidak hidup lagi dari
   allowlist env lama.
+- Bot nomor sendiri: sesi Baileys per keluarga di folder auth
+  terpisah izin ketat di server kami. QR pairing adalah kredensial
+  sesi: hanya diterbitkan saat orang tua keluarga itu meminta,
+  hanya terbaca anggota keluarga itu (waBotPrivate), kedaluwarsa
+  60 detik, dihapus sesudah terhubung/gagal, tidak pernah di-log.
+  Permintaan hubungkan/putuskan hanya orang tua (waBotRequests).
+  Bot pribadi hanya melayani waLinks keluarga pemiliknya, perintah
+  daftar kode tidak berlaku di sana, dan memutuskan menghapus sesi.
+  Batas privasi jujur: sesi tetap jalan di server kami, jadi ini
+  lebih terisolasi dari nomor bersama, bukan bot di perangkat
+  keluarga sendiri.
 
 ## Batas Persetujuan
 

@@ -63,7 +63,7 @@ export function helpText(senderName) {
 
 export function unknownText() {
   return [
-    'Maaf, saya belum paham maksudnya.',
+    'Eh, yang ini belum nyambung nih. Maksudnya yang mana?',
     '',
     COMMANDS,
     '',

@@ -85,7 +85,9 @@ export function parseMessage(text, { senderName, memberNames = [],
 
   const { amount, error } = parseAmount(t);
   if (error) {
-    return { ok: false, reason: `Maaf, ${error}. Contoh: "belanja dapur 50rb".` };
+    return { ok: false, reason: error === 'nominal lebih dari satu'
+      ? 'Nominalnya yang mana nih? Sebut satu aja ya.'
+      : 'Nominalnya berapa nih? Contoh: "belanja dapur 50rb".' };
   }
 
   // Kata eksplisit masuk/keluar menang atas kecenderungan kategori.
@@ -113,8 +115,8 @@ export function parseMessage(text, { senderName, memberNames = [],
   if (!category && explicit) category = LAINNYA[explicit];
   if (!category) {
     return { ok: false,
-      reason: 'Maaf, kategorinya belum jelas. Sebutkan misalnya belanja, ' +
-        'jajan, transport, tagihan, gaji, atau uang saku.' };
+      reason: 'Kategori apa nihh?? Belanja, jajan, transport, ' +
+        'tagihan, gaji, atau uang saku?' };
   }
 
   const type = explicit ?? category.type;

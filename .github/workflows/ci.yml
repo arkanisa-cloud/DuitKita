@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -41,10 +41,11 @@ jobs:
       - run: flutter pub get
       - run: flutter build web --release
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: pratinjau-web
           path: build/web
-          retention-days: 14
+          retention-days: 3
 
   build-apk:
     name: Build APK debug
@@ -61,11 +62,17 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build apk --debug
+      # Transfer ke job smoke lewat cache: kuota artifact bisa penuh.
+      - uses: actions/cache/save@v4
+        with:
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          key: apk-debug-${{ github.sha }}
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: apk-debug
           path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 14
+          retention-days: 3
 
   emulator-smoke:
     name: Smoke test emulator Android
@@ -73,9 +80,12 @@ jobs:
     needs: build-apk
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache/restore@v4
         with:
-          name: apk-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          key: apk-debug-${{ github.sha }}
+          fail-on-cache-miss: true
+      - run: cp build/app/outputs/flutter-apk/app-debug.apk app-debug.apk
       - name: Aktifkan KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -91,13 +101,14 @@ jobs:
           profile: pixel_6
           script: bash .github/scripts/emulator-smoke.sh
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always()
         with:
           name: screenshot-emulator
           path: |
             screenshot-emulator.png
             logcat-emulator.txt
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: ignore
 
   rules-test:
@@ -156,7 +167,22 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/duitkita-release.keystore"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: duitkita-rilis
           path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
+          retention-days: 14
+
+      # APK rilis juga diunggah sebagai asset Release supaya tetap
+      # bisa diambil saat kuota artifact Actions penuh.
+      - name: Unggah APK rilis ke Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          cp build/app/outputs/flutter-apk/app-release.apk "duitkita-$VERSION.apk"
+          gh release create "apk-$VERSION" "duitkita-$VERSION.apk" \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "DuitKita $VERSION APK" \
+            --notes "APK rilis DuitKita $VERSION." \
+          || gh release upload "apk-$VERSION" "duitkita-$VERSION.apk" --clobber

@@ -440,6 +440,32 @@ service cloud.firestore {
         // Tidak dihapus: penanda revoked harus tetap ada.
         allow delete: if false;
       }
+
+      // ─── waBotPrivate/main ────────────────────
+      // Status + QR pairing bot nomor sendiri keluarga ini. QR
+      // adalah kredensial sesi: hanya anggota keluarga ini yang
+      // bisa membaca, hanya bot (service account) yang menulis.
+      match /waBotPrivate/{docId} {
+        allow get, list: if isMemberOf(familyId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    // ─── waBotRequests/{familyId} ───────────────
+    // Permintaan hubungkan/putuskan bot nomor sendiri. Hanya
+    // orang tua keluarga itu; Kakak hanya melihat status. Bot
+    // mendengarkan koleksi ini dan menghapus permintaan sesudah
+    // ditangani (service account melewati rules).
+    match /waBotRequests/{familyId} {
+      allow get, list: if false;
+      allow create, update: if isParentOf(familyId)
+        && request.resource.data.get('action', null)
+             in ['pair', 'disconnect']
+        && request.resource.data.get('requestedBy', null)
+             == request.auth.uid
+        && request.resource.data.keys()
+             .hasOnly(['action', 'requestedBy', 'requestedAt']);
+      allow delete: if false;
     }
 
     // ─── Indeks global bot (by-id, tanpa query grup koleksi) ───

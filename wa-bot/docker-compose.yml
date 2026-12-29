@@ -9,7 +9,10 @@ services:
     volumes:
       - wa-auth:/app/auth
       - ./service-account.json:/app/service-account.json:ro
-    # Tanpa ports: bot hanya koneksi keluar ke WhatsApp dan Firestore.
+    # Tanpa ports publik. host.docker.internal menjangkau relay Gemini
+    # yang diteruskan reverse SSH tunnel ke 127.0.0.1 host ini.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   wa-auth:
