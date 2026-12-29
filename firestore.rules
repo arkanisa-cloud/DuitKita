@@ -214,7 +214,7 @@ service cloud.firestore {
             && isParentOf(resource.data.familyId)
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['familyId', 'memberId', 'role', 'access'])
-            && noFamilyFields(request.resource.data));
+            && noFamilyFields(request.resource.data)));
       allow delete: if false;
     }
 
