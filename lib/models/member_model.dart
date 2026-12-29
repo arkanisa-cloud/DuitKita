@@ -5,7 +5,9 @@ import '../core/enums.dart';
 class MemberModel {
   final String id;
   final String name;
-  final MemberRole role; // 'parent' | 'sibling' | 'child'
+  final MemberRole role; // lama: parent | sibling | child
+  final AccessLevel access;
+  final String label; // hubungan bebas: Papa, Kakak, Suami, Anak kos, ...
   final String color; // '#HEX'
   final String? userId; // UID akun login, kosong untuk profil tanpa akun
 
@@ -28,6 +30,8 @@ class MemberModel {
     required this.id,
     required this.name,
     required this.role,
+    AccessLevel? access,
+    String? label,
     required this.color,
     this.userId,
     this.openingBalance = 0,
@@ -35,7 +39,8 @@ class MemberModel {
     this.colorCustom = false,
     this.isActive = true,
     this.createdAt,
-  });
+  }) : access = access ?? accessFromData(null, role.name),
+       label = label ?? name;
 
   /// Saldo awal per jenis yang siap dipakai: map tersimpan bila ada,
   /// selain itu saldo awal lama dianggap seluruhnya Tunai.
@@ -54,9 +59,10 @@ class MemberModel {
   /// (termasuk semua nol) atau saldo awal lama bernilai.
   bool get openingFilled => openingBalances.isNotEmpty || openingBalance > 0;
 
-  bool get isParent => role == MemberRole.parent;
-  bool get isSibling => role == MemberRole.sibling;
-  bool get isChild => role == MemberRole.child;
+  bool get isAdmin => access == AccessLevel.admin;
+  bool get isParent => isAdmin;
+  bool get isSibling => access == AccessLevel.member;
+  bool get isChild => access == AccessLevel.child;
 
   factory MemberModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
@@ -67,6 +73,10 @@ class MemberModel {
         (e) => e.name == data['role'],
         orElse: () => MemberRole.child,
       ),
+      access: accessFromData(data['access'] as String?, data['role'] as String?),
+      label: (data['label'] as String?)?.trim().isNotEmpty == true
+          ? data['label'] as String
+          : data['name'] as String? ?? '',
       color: data['color'] as String? ?? '#4CAF50',
       userId: data['userId'] as String?,
       openingBalance: (data['openingBalance'] as num?)?.round() ?? 0,
@@ -83,7 +93,9 @@ class MemberModel {
   Map<String, dynamic> toFirestore() {
     return {
       'name': name,
-      'role': role.name,
+      'role': access.legacyRole.name,
+      'access': access.name,
+      'label': label,
       'color': color,
       'userId': userId,
       'openingBalance': openingBalance,

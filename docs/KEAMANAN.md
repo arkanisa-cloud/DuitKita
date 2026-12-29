@@ -61,3 +61,4 @@ mungkin.
 Tanpa persetujuan eksplisit pemilik: tidak deploy, tidak menghubungi
 anggota keluarga, tidak memakai nomor WhatsApp asli, tidak mengeluarkan
 biaya, tidak menghapus data.
+Peran bebas 1.3.0: hak ditentukan field access (admin/member/child), bukan nama atau label. Data lama termigrasi dari role (parent menjadi admin, sibling menjadi member, child tetap child) saat dibaca aplikasi/bot dan diisi bot saat start. Anggota tidak bisa menaikkan haknya sendiri; hanya pengelola keluarga yang menambah/mengundang/menghapus anggota, membuat kode klaim profil anak, dan melepas akun anggota yang dihapus. Kode klaim terikat satu profil, sekali pakai, kedaluwarsa 3 hari. Pengelola terakhir dan diri sendiri tidak bisa dihapus dari aplikasi.

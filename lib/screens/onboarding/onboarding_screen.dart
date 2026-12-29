@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/duit_theme.dart';
-import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../core/money.dart';
 import '../../core/transaction_logic.dart';
@@ -160,7 +159,7 @@ class _OpeningBalanceScreenState extends ConsumerState<OpeningBalanceScreen> {
       widget.members.where((m) => m.id == widget.user.memberId).firstOrNull;
 
   MemberModel? get _child =>
-      widget.members.where((m) => m.role == MemberRole.child).firstOrNull;
+      widget.members.where((m) => m.isChild).firstOrNull;
 
   void _nextAfterSelf() {
     if (_child == null ||

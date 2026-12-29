@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/duit_theme.dart';
-import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../core/offline_write.dart';
 import '../../providers/auth_provider.dart';
@@ -221,7 +220,7 @@ class ProfileScreen extends ConsumerWidget {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final isParent = userDoc.role == UserRole.parent;
+    final isParent = userDoc.isAdmin;
 
     return Scaffold(
       appBar: AppBar(
@@ -255,7 +254,7 @@ class ProfileScreen extends ConsumerWidget {
               backgroundColor: DuitColors.selectedTint,
               side: const BorderSide(color: DuitColors.line),
               label: Text(
-                isParent ? 'Orang tua' : 'Kakak',
+                isParent ? 'Pengelola keluarga' : 'Anggota',
                 style: const TextStyle(
                   color: DuitColors.blue,
                   fontWeight: FontWeight.w700,

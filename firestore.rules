@@ -35,7 +35,8 @@ service cloud.firestore {
     function noFamilyFields(data) {
       return (!('familyId' in data) || data.familyId == null)
         && (!('memberId' in data) || data.memberId == null)
-        && (!('role' in data) || data.role == null);
+        && (!('role' in data) || data.role == null)
+        && (!('access' in data) || data.access == null);
     }
 
     function iHaveNoFamily() {
@@ -50,8 +51,14 @@ service cloud.firestore {
       return myData().get('role', null);
     }
 
+    // Pengelola keluarga (admin). Data lama: role parent = admin.
     function isParentOf(familyId) {
-      return isMemberOf(familyId) && myRole() == 'parent';
+      return isMemberOf(familyId)
+        && (myData().get('access', null) == 'admin' || myRole() == 'parent');
+    }
+
+    function memberAccess(familyId, memberId) {
+      return get(memberPath(familyId, memberId)).data.get('access', null);
     }
 
     function memberPath(familyId, memberId) {
@@ -68,8 +75,10 @@ service cloud.firestore {
     function canManageWa(familyId, memberId) {
       return isMemberOf(familyId)
         && memberExists(familyId, memberId)
-        && get(memberPath(familyId, memberId)).data.get('role', null)
-             in ['parent', 'sibling']
+        && memberAccess(familyId, memberId) != 'child'
+        && (memberAccess(familyId, memberId) in ['admin', 'member']
+            || get(memberPath(familyId, memberId)).data.get('role', null)
+                 in ['parent', 'sibling'])
         && (isParentOf(familyId)
             || memberId == myData().get('memberId', null));
     }
@@ -78,7 +87,10 @@ service cloud.firestore {
     function selfOrChild(familyId, memberId) {
       return memberId == myData().get('memberId', null)
         || (memberExists(familyId, memberId)
-            && get(memberPath(familyId, memberId)).data.get('role', null) == 'child');
+            && (memberAccess(familyId, memberId) == 'child'
+                || (memberAccess(familyId, memberId) == null
+                    && get(memberPath(familyId, memberId)).data
+                         .get('role', null) == 'child')));
     }
 
     function invitePath(familyId, code) {
@@ -116,6 +128,12 @@ service cloud.firestore {
                     getAfter(memberPath(familyId, memberId)).data.inviteCode))
                     .data.memberName)
         && 'inviteCode' in getAfter(memberPath(familyId, memberId)).data
+        && (get(invitePath(familyId,
+              getAfter(memberPath(familyId, memberId)).data.inviteCode))
+              .data.get('memberId', null) == null
+            || get(invitePath(familyId,
+                 getAfter(memberPath(familyId, memberId)).data.inviteCode))
+                 .data.memberId == memberId)
         && inviteValidBefore(
              familyId,
              getAfter(memberPath(familyId, memberId)).data.inviteCode,
@@ -175,19 +193,28 @@ service cloud.firestore {
                  request.resource.data.get('memberId', null),
                  request.resource.data.get('role', null)))
       );
-      allow update: if signedIn() && request.auth.uid == uid && (
+      allow update: if signedIn() && ((request.auth.uid == uid && (
         // Ganti nama/email akun sendiri saja.
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['name', 'email'])
         // Gabung keluarga: dari belum punya keluarga, dengan bukti undangan.
         || (noFamilyFields(resource.data)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'email', 'familyId', 'memberId', 'role'])
+                 .hasOnly(['name', 'email', 'familyId', 'memberId', 'role',
+                           'access'])
             && joinProof(uid,
                  request.resource.data.get('familyId', null),
                  request.resource.data.get('memberId', null),
                  request.resource.data.get('role', null)))
-      );
+      ))
+        // Pengelola melepas akun anggota yang dihapus/dikembalikan
+        // jadi profil anak: hanya mengosongkan kaitan keluarga.
+        || (request.auth.uid != uid
+            && resource.data.get('familyId', null) is string
+            && isParentOf(resource.data.familyId)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['familyId', 'memberId', 'role', 'access'])
+            && noFamilyFields(request.resource.data)));
       allow delete: if false;
     }
 
@@ -288,18 +315,43 @@ service cloud.firestore {
         // Orang tua mengubah nama/warna/arsip siapa pun. Saldo awal
         // hanya diri sendiri dan child, dan jalur itu tidak boleh
         // menyentuh field lain. Peran/kaitan akun tidak bisa diganti.
-        allow update: if isMemberOf(familyId) && (
-          (isParentOf(familyId)
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'color', 'colorCustom', 'isActive']))
-          || (selfOrChild(familyId, memberId)
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['openingBalance', 'openingBalances'])
-            && openingValid(request.resource.data))
+        allow update: if (
+          (isMemberOf(familyId) && (
+            // Pengelola mengubah nama/label/warna/arsip; mengubah
+            // hak/kaitan akun hanya anggota lain (bukan diri sendiri).
+            (isParentOf(familyId)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['name', 'label', 'color', 'colorCustom',
+                             'isActive', 'access', 'role', 'userId'])
+              && (memberId != myData().get('memberId', null)
+                  || request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['name', 'label', 'color', 'colorCustom'])))
+            || (selfOrChild(familyId, memberId)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['openingBalance', 'openingBalances'])
+              && openingValid(request.resource.data))
+          ))
+          // Klaim profil lama dengan undangan khusus profil ini:
+          // memberId sama, riwayat utuh, sekali pakai.
+          || (iHaveNoFamily()
+              && resource.data.get('userId', null) == null
+              && request.resource.data.get('userId', null) == request.auth.uid
+              && 'inviteCode' in request.resource.data
+              && inviteValidBefore(familyId,
+                   request.resource.data.inviteCode,
+                   request.resource.data.get('role', null))
+              && get(invitePath(familyId, request.resource.data.inviteCode))
+                   .data.get('memberId', null) == memberId
+              && inviteConsumedAfter(familyId, request.resource.data.inviteCode)
+              && userDocAfterMatches(request.auth.uid, familyId, memberId,
+                   request.resource.data.get('role', null)))
         );
 
-        // Anggota diarsipkan (isActive false), tidak dihapus permanen.
-        allow delete: if false;
+        // Hapus permanen hanya pengelola dan bukan diri sendiri;
+        // aplikasi memastikan profil belum punya transaksi (yang
+        // sudah punya riwayat dinonaktifkan, bukan dihapus).
+        allow delete: if isParentOf(familyId)
+          && memberId != myData().get('memberId', null);
       }
 
       // ─── transactions/{transactionId} ─────────
@@ -376,11 +428,15 @@ service cloud.firestore {
           && code.size() >= 8
           && request.resource.data.get('familyId', null) == familyId
           && request.resource.data.get('role', null) in ['parent', 'sibling']
-          && ((request.resource.data.get('role', null) == 'parent'
-                && request.resource.data.get('memberName', null)
-                     in ['Papa', 'Mama'])
-              || (request.resource.data.get('role', null) == 'sibling'
-                && request.resource.data.get('memberName', null) == 'Kakak'))
+          && request.resource.data.get('memberName', null) is string
+          && request.resource.data.memberName.size() >= 1
+          && request.resource.data.memberName.size() <= 40
+          && (request.resource.data.get('memberId', null) == null
+              || (memberExists(familyId,
+                    request.resource.data.get('memberId', null))
+                  && get(memberPath(familyId,
+                       request.resource.data.memberId)).data
+                       .get('userId', null) == null))
           && request.resource.data.get('isUsed', true) == false
           && request.resource.data.get('createdBy', null) == request.auth.uid
           && request.resource.data.get('expiredAt', request.time) is timestamp
@@ -432,8 +488,11 @@ service cloud.firestore {
       // supaya nomor lama tidak hidup lagi dari daftar izin server).
       match /waLinks/{memberId} {
         allow get, list: if isMemberOf(familyId);
-        allow create: if false;
-        allow update: if canManageWa(familyId, memberId)
+        allow create: if isParentOf(familyId)
+          && request.resource.data.get('revoked', false) == true
+          && request.resource.data.keys().hasOnly(['revoked']);
+        allow update: if (canManageWa(familyId, memberId)
+            || isParentOf(familyId))
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['revoked'])
           && request.resource.data.get('revoked', false) == true;

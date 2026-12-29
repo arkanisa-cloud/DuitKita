@@ -19,7 +19,7 @@ import { answerIntent, detectIntent, helpText, unknownText }
   from './intents.js';
 import {
   codeHash, parseDaftar, validLinkCode, resolveSender, seedPlan,
-  phoneHash, planPhoneIndex, createAttemptLimiter,
+  phoneHash, planPhoneIndex, createAttemptLimiter, accessOf,
 } from './links.js';
 import {
   privateAuthDir, routeDecision, qrExpired, maskPhone, planPrivateBot,
@@ -127,6 +127,17 @@ async function seedPhoneIndex() {
     const families = await firestore().collection('families').get();
     const scanned = [];
     for (const family of families.docs) {
+      // Migrasi peran bebas: isi access/label dari role/nama lama.
+      const members = await family.ref.collection('members').get();
+      for (const doc of members.docs) {
+        const d = doc.data();
+        if (!d.access || !d.label) {
+          await doc.ref.update({
+            access: d.access || accessOf(d),
+            label: d.label || d.name || '',
+          });
+        }
+      }
       const links = await family.ref.collection('waLinks').get();
       for (const doc of links.docs) {
         const data = doc.data();
@@ -177,7 +188,7 @@ async function findSenderContext(number, botFamilyId = null) {
     const fam = await loadFamily(botFamilyId);
     const link = fam.links.find((l) => l.phone === number && !l.revoked);
     const sender = link && fam.members.find((m) => m.id === link.memberId);
-    if (!sender || sender.role === 'child') return null;
+    if (!sender || accessOf(sender) === 'child') return null;
     return { fam, sender };
   }
   let index = null;
@@ -196,7 +207,7 @@ async function findSenderContext(number, botFamilyId = null) {
     // Status tautan keluarga adalah kebenaran terakhir: indeks basi
     // (dicabut/diganti nomor) tidak melayani siapa pun.
     if (!link || link.revoked || link.phone !== number ||
-        !sender || sender.role === 'child') return null;
+        !sender || accessOf(sender) === 'child') return null;
     return { fam, sender };
   }
   if (!FAMILY_ID || !ALLOWLIST.has(number)) return null;
@@ -257,7 +268,7 @@ async function handleDaftar(sock, jid, number, code) {
   const memberId = codeSnap.exists ? validLinkCode(codeSnap.data()) : null;
   if (!memberId) return fail();
   const member = fam.members.find((m) => m.id === memberId);
-  if (!member || member.role === 'child') return fail();
+  if (!member || accessOf(member) === 'child') return fail();
 
   let prevIndex = null;
   try {
@@ -317,7 +328,7 @@ async function handleDaftar(sock, jid, number, code) {
 // Aturan sama seperti aplikasi: semua peran hanya untuk diri
 // sendiri dan child, termasuk orang tua.
 function allowed(sender, target) {
-  return target.id === sender.id || target.role === 'child';
+  return target.id === sender.id || accessOf(target) === 'child';
 }
 
 async function handleText(sock, jid, number, text, messageId, botFamilyId = null) {
@@ -359,21 +370,29 @@ async function handleText(sock, jid, number, text, messageId, botFamilyId = null
     return reply(helpText(senderName));
   }
 
-  // Profil anak bisa bernama lain (mis. Fafa); "adek" tetap dikenali.
-  const child = fam.members.find((m) => m.role === 'child');
+  // Nama dan label bebas dikenali; "adek"/"kakak" mengikuti label.
+  const aliases = {};
+  for (const m of fam.members) {
+    const label = String(m.label || '').trim().toLowerCase();
+    if (label && label !== m.name.toLowerCase() && !aliases[label]) {
+      aliases[label] = m.name;
+    }
+  }
+  const child = fam.members.find((m) => accessOf(m) === 'child');
+  if (child && !aliases.adek && child.name.toLowerCase() !== 'adek') {
+    aliases.adek = child.name;
+  }
   const parsed = parseMessage(text, {
     senderName,
     memberNames: fam.members.map((m) => m.name),
-    aliases: child && child.name.toLowerCase() !== 'adek'
-      ? { adek: child.name }
-      : {},
+    aliases,
     customCategories: fam.customCategories,
   });
   if (parsed.ok) {
     const target = fam.members.find((m) => m.name === parsed.targetName);
     if (!target || !allowed(sender, target)) {
       return reply(`Maaf, ${senderName} tidak bisa mencatat untuk ` +
-        `${parsed.targetName}. Catatan hanya untuk diri sendiri atau adek.`);
+        `${parsed.targetName}. Catatan hanya untuk diri sendiri atau profil anak.`);
     }
     return offerDraft(reply, {
       number: scope, parsed, sender, target, fam, text, messageId,

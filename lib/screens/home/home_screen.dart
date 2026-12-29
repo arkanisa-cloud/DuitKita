@@ -88,7 +88,7 @@ class HomeScreen extends ConsumerWidget {
           final adek = members
               .where(
                 (m) =>
-                    m.role == MemberRole.child &&
+                    m.isChild &&
                     (user == null || canRecordFor(user, m)),
               )
               .firstOrNull;

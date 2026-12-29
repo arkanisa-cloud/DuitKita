@@ -86,6 +86,11 @@ class AuthService {
           .doc(memberId);
       batch.set(memberRef, {
         'name': name,
+        'label': name,
+        'access': (role == MemberRole.parent
+                ? AccessLevel.admin
+                : AccessLevel.member)
+            .name,
         'role': role.name,
         'color': name.trim().toLowerCase() == 'mama'
             ? DefaultColors.mama
@@ -108,6 +113,10 @@ class AuthService {
                 ? UserRole.parent
                 : UserRole.sibling)
             .name,
+        'access': (role == MemberRole.parent
+                ? AccessLevel.admin
+                : AccessLevel.member)
+            .name,
         'memberId': memberId,
         'createdAt': FieldValue.serverTimestamp(), // ServerTimestamp
       });
@@ -116,6 +125,8 @@ class AuthService {
       if (addAdek) {
         batch.set(familyRef.collection(FirestorePaths.members).doc(_uuid.v4()), {
           'name': 'Adek',
+          'label': 'Adek',
+          'access': AccessLevel.child.name,
           'role': MemberRole.child.name,
           'color': DefaultColors.child,
           'userId': null,

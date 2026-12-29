@@ -133,7 +133,7 @@ export function buildContext({ members, transactions, customCategories,
     summarize({ members, transactions, now });
   const lines = [
     'Konteks data keluarga saat ini:',
-    'Anggota: ' + members.map((m) => `${m.name} (${m.role})`).join(', '),
+    'Anggota: ' + members.map((m) => `${m.name} (${m.label || m.name}, ${m.access || m.role})`).join(', '),
     'Saldo per anggota: ' + members
       .map((m) => `${m.name} ${rupiah(balances.get(m.id) || 0)}`).join(', '),
     `Bulan ini: pemasukan ${rupiah(monthIn)}, ` +
@@ -224,8 +224,10 @@ export function validateDraft(draft, { sender, members, customCategories,
   const category = categories.find((c) => c.id === draft.categoryId);
   if (!category || category.type !== draft.type) return null;
   const wanted = String(draft.targetName || '').toLowerCase();
-  const child = members.find((m) => m.role === 'child');
+  const isChild = (m) => (m.access || (m.role === 'child' ? 'child' : '')) === 'child';
+  const child = members.find(isChild);
   const target = members.find((m) => m.name.toLowerCase() === wanted) ||
+    members.find((m) => String(m.label || '').toLowerCase() === wanted) ||
     (wanted === 'adek' ? child : null);
   if (!target || !allowed(sender, target)) return null;
   return {

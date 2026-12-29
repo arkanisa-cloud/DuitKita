@@ -75,7 +75,7 @@ export function unknownText() {
 // monthIn, monthOut, topCategory: {name, amount}|null, dated: [...] }
 export function answerIntent(intent, { senderName, members, summary,
   text }) {
-  const child = members.find((m) => m.role === 'child');
+  const child = members.find((m) => (m.access || m.role) === 'child');
   const childName = child?.name || 'Adek';
   switch (intent) {
     case 'bantuan':
@@ -84,7 +84,8 @@ export function answerIntent(intent, { senderName, members, summary,
       const t = norm(text);
       const named = members.find((m) =>
         t.includes(` ${m.name.toLowerCase()} `) ||
-        t.includes(` ${m.name.toLowerCase()}`)) ||
+        t.includes(` ${m.name.toLowerCase()}`) ||
+        (m.label && t.includes(` ${String(m.label).toLowerCase()}`))) ||
         (has(t, 'adek') ? child : null);
       if (named) {
         return `Saldo ${named.name} sekarang ` +
@@ -140,7 +141,7 @@ export function answerIntent(intent, { senderName, members, summary,
         'Saya balas ringkasannya, lalu balas YA untuk simpan atau ' +
           'BATAL untuk batal.',
         'Setiap orang hanya bisa mencatat untuk dirinya sendiri dan ' +
-          `${childName}, termasuk Papa dan Mama.`,
+          `${childName}, termasuk pengelola keluarga.`,
       ].join('\n');
     case 'transfer':
       return [

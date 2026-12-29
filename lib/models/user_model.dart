@@ -3,11 +3,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/enums.dart';
 
 class UserModel {
+  bool get isAdmin =>
+      access == AccessLevel.admin ||
+      (access == null && role == UserRole.parent);
+
   final String uid;
   final String name;
   final String email;
   final String? familyId;
-  final UserRole? role; // 'parent' | 'sibling'
+  final UserRole? role; // lama: parent | sibling
+  final AccessLevel? access;
   final String? memberId;
   final DateTime? createdAt; // Nullable, handled by serverTimestamp
 
@@ -17,6 +22,7 @@ class UserModel {
     required this.email,
     this.familyId,
     this.role,
+    this.access,
     this.memberId,
     this.createdAt,
   });
@@ -28,6 +34,9 @@ class UserModel {
       name: data['name'] as String? ?? '',
       email: data['email'] as String? ?? '',
       familyId: data['familyId'] as String?,
+      access: data['familyId'] == null
+          ? null
+          : accessFromData(data['access'] as String?, data['role'] as String?),
       role: data['role'] != null
           ? UserRole.values.firstWhere(
               (e) => e.name == data['role'],
@@ -45,6 +54,7 @@ class UserModel {
       'email': email,
       'familyId': familyId,
       'role': role?.name,
+      'access': access?.name,
       'memberId': memberId,
       // createdAt is handled by serverTimestamp in service layer
     };
@@ -56,6 +66,7 @@ class UserModel {
     String? email,
     String? familyId,
     UserRole? role,
+    AccessLevel? access,
     String? memberId,
     DateTime? createdAt,
   }) {
@@ -65,6 +76,7 @@ class UserModel {
       email: email ?? this.email,
       familyId: familyId ?? this.familyId,
       role: role ?? this.role,
+      access: access ?? this.access,
       memberId: memberId ?? this.memberId,
       createdAt: createdAt ?? this.createdAt,
     );

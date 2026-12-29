@@ -101,52 +101,66 @@ class FamilyService {
           throw const InviteExpiredException();
         }
 
-        // Parse role from invite
-        final roleString = inviteData['role'] as String? ?? 'sibling';
-        final memberRole = MemberRole.values.firstWhere(
-          (e) => e.name == roleString,
-          orElse: () => MemberRole.sibling,
+        // Hak dan label ditentukan undangan, bukan ketikan pendaftar.
+        final access = accessFromData(
+          inviteData['access'] as String?,
+          inviteData['role'] as String?,
         );
-
-        final userRole = memberRole == MemberRole.parent
+        final memberRole = access.legacyRole;
+        final userRole = access == AccessLevel.admin
             ? UserRole.parent
             : UserRole.sibling;
-
-        final memberId = _uuid.v4();
-        // Profil tujuan ditentukan undangan, bukan ketikan pendaftar.
         final inviteName = (inviteData['memberName'] as String? ?? '').trim();
         final memberName = inviteName.isNotEmpty ? inviteName : name;
+        final label = (inviteData['label'] as String? ?? '').trim().isNotEmpty
+            ? inviteData['label'] as String
+            : memberName;
+        // Klaim profil lama (mis. profil anak yang sudah besar):
+        // memberId sama, saldo dan riwayat tetap utuh.
+        final claimMemberId = inviteData['memberId'] as String?;
+        final memberId = claimMemberId ?? _uuid.v4();
 
-        // 1. Mark invite as used
         transaction.update(inviteRef, {'isUsed': true});
-        // Orang tua pertama menutup masa bootstrap pembuat Kakak.
-        if (memberRole == MemberRole.parent) {
+        if (access == AccessLevel.admin) {
           transaction.update(_familyDoc(familyId), {'needsParent': false});
         }
 
-        // 2. Create member doc
         final memberRef = _membersCol(familyId).doc(memberId);
-        transaction.set(memberRef, {
-          'name': memberName,
-          'role': memberRole.name,
-          'color': memberName.toLowerCase() == 'mama'
-              ? DefaultColors.mama
-              : memberRole == MemberRole.parent
-              ? DefaultColors.parent
-              : DefaultColors.sibling,
-          'userId': uid,
-          'inviteCode': code,
-          'openingBalance': 0,
-          'isActive': true,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
+        if (claimMemberId != null) {
+          transaction.update(memberRef, {
+            'name': memberName,
+            'label': label,
+            'access': access.name,
+            'role': memberRole.name,
+            'userId': uid,
+            'inviteCode': code,
+            'isActive': true,
+          });
+        } else {
+          transaction.set(memberRef, {
+            'name': memberName,
+            'label': label,
+            'access': access.name,
+            'role': memberRole.name,
+            'color': memberName.toLowerCase() == 'mama'
+                ? DefaultColors.mama
+                : access == AccessLevel.admin
+                ? DefaultColors.parent
+                : DefaultColors.sibling,
+            'userId': uid,
+            'inviteCode': code,
+            'openingBalance': 0,
+            'isActive': true,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
 
-        // 3. Update users/{uid} (Merge = true)
         final userRef = _firestore.collection(FirestorePaths.users).doc(uid);
         transaction.set(userRef, {
           'familyId': familyId,
           'memberId': memberId,
           'role': userRole.name,
+          'access': access.name,
         }, SetOptions(merge: true));
       });
     } on AppException {
