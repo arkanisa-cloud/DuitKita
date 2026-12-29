@@ -44,7 +44,7 @@ jobs:
         with:
           name: pratinjau-web
           path: build/web
-          retention-days: 14
+          retention-days: 3
 
   build-apk:
     name: Build APK debug
@@ -65,7 +65,7 @@ jobs:
         with:
           name: apk-debug
           path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 14
+          retention-days: 3
 
   emulator-smoke:
     name: Smoke test emulator Android
@@ -97,7 +97,7 @@ jobs:
           path: |
             screenshot-emulator.png
             logcat-emulator.txt
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: ignore
 
   rules-test:
@@ -159,4 +159,4 @@ jobs:
         with:
           name: duitkita-rilis
           path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
+          retention-days: 14
