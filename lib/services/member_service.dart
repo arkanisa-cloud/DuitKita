@@ -193,10 +193,11 @@ class MemberService {
       final family = _firestore
           .collection(FirestorePaths.families)
           .doc(familyId);
-      final batch = _firestore.batch();
-      // Cabut tautan bot dan batalkan undangan profil ini.
-      batch.set(
-        family.collection(FirestorePaths.waLinks).doc(target.id),
+      // Berurutan, bukan satu batch: rules tiap tulisan membaca
+      // dokumen pengguna, batch besar melewati batas baca rules.
+      // Urutan aman bila putus di tengah: bot mati dulu, akun
+      // dilepas terakhir, dan proses bisa diulang.
+      await family.collection(FirestorePaths.waLinks).doc(target.id).set(
         {'revoked': true},
         SetOptions(merge: true),
       );
@@ -205,23 +206,27 @@ class MemberService {
           .where('memberId', isEqualTo: target.id)
           .get();
       for (final invite in invites.docs) {
-        batch.delete(invite.reference);
-      }
-      if (target.userId != null) {
-        batch.update(
-          _firestore.collection(FirestorePaths.users).doc(target.userId),
-          {'familyId': null, 'memberId': null, 'role': null, 'access': null},
-        );
+        await invite.reference.delete();
       }
       if (hasTx) {
-        batch.update(_membersCol(familyId).doc(target.id), {
+        await _membersCol(familyId).doc(target.id).update({
           'isActive': false,
           'userId': null,
         });
       } else {
-        batch.delete(_membersCol(familyId).doc(target.id));
+        await _membersCol(familyId).doc(target.id).delete();
       }
-      await batch.commit();
+      if (target.userId != null) {
+        await _firestore
+            .collection(FirestorePaths.users)
+            .doc(target.userId)
+            .update({
+              'familyId': null,
+              'memberId': null,
+              'role': null,
+              'access': null,
+            });
+      }
       return !hasTx;
     } on FirebaseException catch (e) {
       throw AppException(
@@ -240,25 +245,27 @@ class MemberService {
       final family = _firestore
           .collection(FirestorePaths.families)
           .doc(familyId);
-      final batch = _firestore.batch();
-      batch.update(_membersCol(familyId).doc(target.id), {
+      await family.collection(FirestorePaths.waLinks).doc(target.id).set(
+        {'revoked': true},
+        SetOptions(merge: true),
+      );
+      await _membersCol(familyId).doc(target.id).update({
         'access': AccessLevel.child.name,
         'role': MemberRole.child.name,
         'userId': null,
         'isActive': true,
       });
-      batch.set(
-        family.collection(FirestorePaths.waLinks).doc(target.id),
-        {'revoked': true},
-        SetOptions(merge: true),
-      );
       if (target.userId != null) {
-        batch.update(
-          _firestore.collection(FirestorePaths.users).doc(target.userId),
-          {'familyId': null, 'memberId': null, 'role': null, 'access': null},
-        );
+        await _firestore
+            .collection(FirestorePaths.users)
+            .doc(target.userId)
+            .update({
+              'familyId': null,
+              'memberId': null,
+              'role': null,
+              'access': null,
+            });
       }
-      await batch.commit();
     } on FirebaseException catch (e) {
       throw AppException(
         friendlyErrorMessage(e, fallback: 'Belum bisa mengubah profil.'),

@@ -602,16 +602,16 @@ test('hapus anggota: pengelola saja, lepas akun, nonaktif riwayat utuh', async (
     color: '#2E7D5B', userId: null, openingBalance: 0, isActive: true,
   }));
   await assertSucceeds(deleteDoc(doc(db, `families/${FAM}/members/kosong`)));
-  // Anggota bertransaksi dinonaktifkan + akun dilepas dalam satu batch.
-  const batch = writeBatch(db);
-  batch.update(doc(db, `families/${FAM}/members/kakak`), {
+  // Anggota bertransaksi dinonaktifkan + akun dilepas (berurutan,
+  // seperti aplikasi; batch besar melewati batas baca rules).
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/waLinks/kakak`),
+    { revoked: true }, { merge: true }));
+  await assertSucceeds(updateDoc(doc(db, `families/${FAM}/members/kakak`), {
     isActive: false, userId: null,
-  });
-  batch.set(doc(db, `families/${FAM}/waLinks/kakak`), { revoked: true }, { merge: true });
-  batch.update(doc(db, 'users/uid-kakak'), {
+  }));
+  await assertSucceeds(updateDoc(doc(db, 'users/uid-kakak'), {
     familyId: null, memberId: null, role: null, access: null,
-  });
-  await assertSucceeds(batch.commit());
+  }));
   const txSnap = await getDoc(doc(db, `families/${FAM}/transactions/tx-kakak`));
   assert.equal(txSnap.data().forMemberId, 'kakak');
   // Anggota biasa tidak bisa melepas akun orang lain.
