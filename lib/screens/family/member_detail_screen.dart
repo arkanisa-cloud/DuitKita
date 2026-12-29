@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +14,8 @@ import '../../providers/family_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../transactions/add_transaction_screen.dart';
 import '../transactions/transaction_detail_screen.dart';
+import '../../services/invite_service.dart';
+import '../../services/member_service.dart';
 import 'edit_member_dialog.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../transactions/transaction_widgets.dart';
@@ -68,7 +71,7 @@ class MemberDetailScreen extends ConsumerWidget {
                 final months = [
                   for (var i = 0; i < 6; i++) DateTime(now.year, now.month - i),
                 ];
-                final isParent = user?.role == UserRole.parent;
+                final isParent = user?.isAdmin ?? false;
 
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
@@ -92,7 +95,7 @@ class MemberDetailScreen extends ConsumerWidget {
                               ),
                               Text(
                                 _roleLabel(
-                                  member.role,
+                                  member,
                                   member.id == user?.memberId,
                                 ),
                                 style: const TextStyle(
@@ -124,6 +127,54 @@ class MemberDetailScreen extends ConsumerWidget {
                           label: const Text('Ubah nama & warna'),
                         ),
                       ),
+                      const SizedBox(height: 10),
+                      if (member.isChild)
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            onPressed: () => _claimChild(
+                              context, ref, member, user!.familyId!, user.uid,
+                            ),
+                            icon: const Icon(Icons.key_outlined, size: 20),
+                            label: const Text('Sudah bisa catat sendiri'),
+                          ),
+                        )
+                      else if (member.id != user?.memberId)
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            onPressed: () => _returnToChild(
+                              context, ref, member, user!.familyId!,
+                            ),
+                            icon: const Icon(Icons.child_care_outlined, size: 20),
+                            label: const Text('Kembalikan jadi profil anak'),
+                          ),
+                        ),
+                      if (member.id != user?.memberId) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: DuitColors.expense,
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            onPressed: () => _removeMember(
+                              context, ref, member, members, user!,
+                            ),
+                            icon: const Icon(Icons.person_remove_outlined, size: 20),
+                            label: Text('Hapus ${member.name} dari keluarga'),
+                          ),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 16),
                     Container(
@@ -436,13 +487,231 @@ class MemberDetailScreen extends ConsumerWidget {
     );
   }
 
-  String _roleLabel(MemberRole role, bool isSelf) {
-    if (isSelf) return 'Kamu';
-    return switch (role) {
-      MemberRole.parent => 'Orang tua',
-      MemberRole.sibling => 'Kakak',
-      MemberRole.child => 'Tanpa akun • dicatat keluarga',
+  String _roleLabel(MemberModel member, bool isSelf) {
+    final base = member.label.trim().isNotEmpty ? member.label.trim() : member.name;
+    final kind = switch (member.access) {
+      AccessLevel.admin => 'pengelola',
+      AccessLevel.member => 'anggota',
+      AccessLevel.child => 'tanpa akun, dicatat keluarga',
     };
+    return '$base · $kind${isSelf ? ' · kamu' : ''}';
+  }
+
+  Future<void> _claimChild(
+    BuildContext context,
+    WidgetRef ref,
+    MemberModel member,
+    String familyId,
+    String uid,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${member.name} sudah bisa catat sendiri?'),
+        content: Text(
+          'Buat kode khusus untuk ${member.name}. Ia memasang aplikasi, '
+          'membuat akun, lalu memasukkan kode itu. Saldo dan riwayat '
+          '${member.name} tetap sama, tidak mulai dari nol. Sesudah itu '
+          'ia mencatat untuk dirinya sendiri.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Buat kode'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final service = InviteService();
+      final invite = await service.createInvite(
+        familyId: familyId,
+        role: MemberRole.sibling,
+        memberName: member.name,
+        memberId: member.id,
+        access: AccessLevel.member,
+        label: member.label,
+        createdBy: uid,
+      );
+      if (!context.mounted) return;
+      final fullCode = service.formatInviteString(familyId, invite.code);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Kode untuk ${member.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Berikan kode ini hanya kepada yang bersangkutan. '
+                'Berlaku 3 hari dan hanya sekali pakai.',
+              ),
+              const SizedBox(height: 16),
+              SelectableText(
+                fullCode,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 2,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: fullCode));
+                Navigator.pop(ctx);
+              },
+              child: const Text('Salin & tutup'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, fallback: 'Kode belum bisa dibuat.'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _returnToChild(
+    BuildContext context,
+    WidgetRef ref,
+    MemberModel member,
+    String familyId,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Kembalikan ${member.name} jadi profil anak?'),
+        content: Text(
+          'Akun ${member.name} dilepas dari keluarga ini dan botnya '
+          'dicabut. Saldo dan riwayat tetap sama, dan anggota lain '
+          'bisa mencatat untuknya lagi.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, kembalikan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(memberServiceProvider).returnToChild(
+            familyId: familyId,
+            target: member,
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${member.name} jadi profil anak lagi.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, fallback: 'Belum bisa mengubah profil.'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeMember(
+    BuildContext context,
+    WidgetRef ref,
+    MemberModel member,
+    List<MemberModel> members,
+    dynamic user,
+  ) async {
+    final adminCount = members.where((m) => m.isAdmin && m.isActive).length;
+    final blocked = MemberService.removeBlockReason(
+      target: member,
+      myMemberId: user.memberId as String,
+      adminCount: adminCount,
+    );
+    if (blocked != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(blocked)));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Hapus ${member.name} dari keluarga?'),
+        content: Text(
+          'Kalau ${member.name} belum punya catatan, profilnya dihapus. '
+          'Kalau sudah punya riwayat, profilnya dinonaktifkan: nama dan '
+          'saldo lama tetap tampil, tetapi ia tidak bisa masuk, mencatat, '
+          'atau memakai bot lagi.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DuitColors.expense,
+              minimumSize: const Size(120, 52),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final deleted = await ref.read(memberServiceProvider).removeOrDeactivate(
+            familyId: user.familyId as String,
+            target: member,
+            myMemberId: user.memberId as String,
+            adminCount: adminCount,
+          );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            deleted
+                ? '${member.name} dihapus.'
+                : '${member.name} dinonaktifkan, riwayatnya tetap ada.',
+          ),
+        ),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e, fallback: 'Belum bisa menghapus anggota.'),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   int _monthTotal(

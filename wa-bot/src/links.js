@@ -13,6 +13,15 @@
 // langsung, tanpa query.
 import { createHash } from 'node:crypto';
 
+/// Hak akses dari data baru, fallback role lama.
+export function accessOf(member) {
+  if (['admin','member','child'].includes(member?.access)) return member.access;
+  return member?.role === 'parent' ? 'admin'
+    : member?.role === 'child' ? 'child' : 'member';
+}
+export const isChildMember = (m) => accessOf(m) === 'child';
+export const isActiveMember = (m) => m && m.isActive !== false;
+
 export function codeHash(code) {
   return createHash('sha256')
     .update(String(code).trim().toUpperCase())
@@ -44,12 +53,12 @@ export function resolveSender({ number, links = [], members = [], allowlist }) {
   if (link) {
     if (link.revoked) return null;
     const member = byId.get(link.memberId);
-    return member && member.role !== 'child' ? member : null;
+    return isActiveMember(member) && !isChildMember(member) ? member : null;
   }
   const envName = allowlist?.get(number);
   if (!envName) return null;
   const member = members.find((m) => m.name === envName);
-  if (!member || member.role === 'child') return null;
+  if (!isActiveMember(member) || isChildMember(member)) return null;
   if (links.some((l) => l.memberId === member.id)) return null;
   return member;
 }
@@ -117,7 +126,7 @@ export function seedPlan({ allowlist, members = [], links = [] }) {
   const claimed = new Set(links.map((l) => l.phone));
   for (const [number, name] of allowlist ?? []) {
     const member = members.find((m) => m.name === name);
-    if (!member || member.role === 'child') continue;
+    if (!isActiveMember(member) || isChildMember(member)) continue;
     if (links.some((l) => l.memberId === member.id)) continue;
     if (claimed.has(number)) continue;
     claimed.add(number);

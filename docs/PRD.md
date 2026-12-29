@@ -110,3 +110,4 @@ agar laporan lama tidak rusak.
 
 WhatsApp/bot (fase 2), transaksi berulang dan pengingat, anggaran per
 kategori, transaksi pribadi.
+Versi 1.3.0 membuat peran anggota bebas: nama tampil, label hubungan bebas (Papa, Kakak, Suami, Anak kos, dan lain-lain), dan hak akses terpisah (pengelola keluarga, anggota, profil anak tanpa akun). Jumlah anggota tidak dibatasi pola Papa/Mama/Kakak/Adek; boleh banyak kakak, banyak adek, dan anggota lain. Profil anak yang sudah besar bisa naik menjadi anggota berakun lewat kode khusus profilnya tanpa kehilangan saldo dan riwayat, dan bisa dikembalikan menjadi profil anak. Pengelola bisa menghapus profil yang belum punya catatan, atau menonaktifkan anggota yang sudah punya riwayat (nama dan saldo historis tetap, bot dicabut, akun dilepas). Aturan catat sempit tetap: hanya diri sendiri dan profil anak; transfer dari diri sendiri ke siapa pun.

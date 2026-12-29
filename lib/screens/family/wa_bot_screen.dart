@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/duit_theme.dart';
-import '../../core/enums.dart';
 import '../../core/exceptions.dart';
 import '../../core/wa_bot_link.dart';
 import '../../models/member_model.dart';
@@ -35,7 +34,7 @@ class WaBotScreen extends StatelessWidget {
   }) : service = service ?? WaLinkService();
 
   bool _canManage(MemberModel member) =>
-      user.role == UserRole.parent || member.id == user.memberId;
+      user.isAdmin || member.id == user.memberId;
 
   Future<void> _openChat(BuildContext context, [String? text]) async {
     final opened = await openChat(text);
@@ -193,7 +192,7 @@ class WaBotScreen extends StatelessWidget {
   }
 
 
-  bool get _isParent => user.role == UserRole.parent;
+  bool get _isParent => user.isAdmin;
 
   Future<void> _pairPrivate(BuildContext context) async {
     try {
@@ -391,7 +390,7 @@ class WaBotScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final adults = members.where((m) => m.role != MemberRole.child).toList();
+    final adults = members.where((m) => !m.isChild).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Bot WhatsApp')),
       body: SafeArea(

@@ -201,7 +201,8 @@ test('anggota dan kategori: orang tua kelola anggota, Kakak kelola kategori', as
     name: 'Siluman', role: 'parent', color: '#1D6FB8', userId: 'uid-luar',
     openingBalance: 0, isActive: true,
   }));
-  await assertFails(updateDoc(doc(papa(), `families/${FAM}/members/kakak`), { role: 'parent' }));
+  // Pengelola boleh menaikkan anggota lain; anggota tidak bisa menaikkan diri.
+  await assertFails(updateDoc(doc(kakak(), `families/${FAM}/members/kakak`), { access: 'admin', role: 'parent' }));
   // Saldo awal: diri sendiri dan child boleh, dewasa lain ditolak.
   await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/adek`), {
     openingBalance: 20000,
@@ -230,7 +231,8 @@ test('anggota dan kategori: orang tua kelola anggota, Kakak kelola kategori', as
   // Nama/warna tetap orang tua saja.
   await assertFails(updateDoc(doc(kakak(), `families/${FAM}/members/kakak`), { name: 'X' }));
   await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/kakak`), { name: 'Kakak' }));
-  await assertFails(deleteDoc(doc(papa(), `families/${FAM}/members/adek`)));
+  await assertFails(deleteDoc(doc(kakak(), `families/${FAM}/members/adek`)));
+  await assertFails(deleteDoc(doc(papa(), `families/${FAM}/members/papa`)));
   await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/categories/hobi`), {
     name: 'Hobi', type: 'expense', icon: 'star', color: '#607D8B',
     isSystem: false, isArchived: false,
@@ -356,9 +358,9 @@ test('daftar sebagai Kakak: sibling, profil Adek ikut, bootstrap undangan Papa',
     invite('parent', 'Papa')));
   await assertFails(setDoc(doc(db, 'families/keluarga-asli/invites/KAKAK999'),
     invite('sibling', 'Kakak')));
-  // Profil tujuan tidak bisa ditukar: kode Papa bukan untuk Mama/Kakak.
-  await assertFails(setDoc(doc(db, 'families/keluarga-asli/invites/SALAH123'),
-    invite('parent', 'Kakak')));
+  // Label bebas boleh, tetapi bootstrap tetap hanya hak pengelola.
+  await assertSucceeds(setDoc(doc(db, 'families/keluarga-asli/invites/SALAH123'),
+    invite('parent', 'Suami')));
 
   // Papa gabung dengan nama profil dari undangan; nama lain ditolak.
   const dbSalah = await buatAkunMenunggu('uid-salah', 'salah@test.id');
@@ -519,4 +521,101 @@ test('bot nomor sendiri: QR/status hanya keluarga sendiri, pairing orang tua saj
     requestedAt: serverTimestamp(),
   }));
   await assertFails(getDoc(doc(papa(), `waBotRequests/${FAM}`)));
+});
+
+
+test('peran bebas: banyak anggota sejenis, label bebas, isolasi keluarga', async () => {
+  const db = papa();
+  for (const [id, name, label, access, role] of [
+    ['kakak2', 'Sinta', 'Kakak', 'member', 'sibling'],
+    ['kos', 'Rian', 'Anak kos', 'member', 'sibling'],
+    ['adek2', 'Dede', 'Adek', 'child', 'child'],
+  ]) {
+    await assertSucceeds(setDoc(doc(db, `families/${FAM}/members/${id}`), {
+      name, label, access, role, color: '#2E7D5B', userId: null,
+      openingBalance: 0, isActive: true,
+    }));
+  }
+  // Anggota biasa tidak menambah/menghapus; keluarga lain terisolasi.
+  await assertFails(setDoc(doc(kakak(), `families/${FAM}/members/siluman2`), {
+    name: 'X', label: 'Kakak', access: 'member', role: 'sibling',
+    color: '#000000', userId: null, openingBalance: 0, isActive: true,
+  }));
+  await assertFails(deleteDoc(doc(luar(), `families/${FAM}/members/kos`)));
+  // Undangan label bebas untuk profil tujuan yang sudah ada.
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/invites/KOS12345`), {
+    familyId: FAM, role: 'sibling', access: 'member', label: 'Anak kos',
+    memberName: 'Rian', memberId: 'kos', isUsed: false,
+    createdBy: 'uid-papa',
+    expiredAt: Timestamp.fromMillis(Date.now() + 2 * day),
+  }));
+  // Klaim profil lama: memberId sama, riwayat adek tetap menunjuk profil itu.
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/invites/FAFA1234`), {
+    familyId: FAM, role: 'sibling', access: 'member', label: 'Adek',
+    memberName: 'Adek', memberId: 'adek', isUsed: false,
+    createdBy: 'uid-papa',
+    expiredAt: Timestamp.fromMillis(Date.now() + 2 * day),
+  }));
+  await assertFails(setDoc(doc(kakak(), `families/${FAM}/invites/FAFA9999`), {
+    familyId: FAM, role: 'sibling', access: 'member', label: 'Adek',
+    memberName: 'Adek', memberId: 'adek', isUsed: false,
+    createdBy: 'uid-kakak',
+    expiredAt: Timestamp.fromMillis(Date.now() + 2 * day),
+  }));
+  const dbFafa = await buatAkunMenunggu('uid-fafa', 'fafa@test.id');
+  await assertSucceeds(runTransaction(dbFafa, async (t) => {
+    const inviteRef = doc(dbFafa, `families/${FAM}/invites/FAFA1234`);
+    await t.get(inviteRef);
+    t.update(inviteRef, { isUsed: true });
+    t.update(doc(dbFafa, `families/${FAM}/members/adek`), {
+      name: 'Adek', label: 'Adek', access: 'member', role: 'sibling',
+      userId: 'uid-fafa', inviteCode: 'FAFA1234', isActive: true,
+    });
+    t.set(doc(dbFafa, 'users/uid-fafa'), {
+      familyId: FAM, memberId: 'adek', role: 'sibling', access: 'member',
+    }, { merge: true });
+  }));
+  const member = await getDoc(doc(dbFafa, `families/${FAM}/members/adek`));
+  assert.equal(member.data().access, 'member');
+  const oldTx = await getDoc(doc(dbFafa, `families/${FAM}/transactions/tx-adek`));
+  assert.equal(oldTx.data().forMemberId, 'adek');
+  // Sekali pakai: akun lain tidak bisa mengklaim ulang kode yang sama.
+  const dbLain = await buatAkunMenunggu('uid-lain', 'lain@test.id');
+  await assertFails(runTransaction(dbLain, async (t) => {
+    const inviteRef = doc(dbLain, `families/${FAM}/invites/FAFA1234`);
+    await t.get(inviteRef);
+    t.update(inviteRef, { isUsed: true });
+    t.update(doc(dbLain, `families/${FAM}/members/adek`), {
+      userId: 'uid-lain', inviteCode: 'FAFA1234',
+    });
+    t.set(doc(dbLain, 'users/uid-lain'), {
+      familyId: FAM, memberId: 'adek', role: 'sibling', access: 'member',
+    }, { merge: true });
+  }));
+});
+
+test('hapus anggota: pengelola saja, lepas akun, nonaktif riwayat utuh', async () => {
+  const db = papa();
+  // Profil kosong boleh dihapus permanen oleh pengelola.
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/members/kosong`), {
+    name: 'Kosong', label: 'Kakak', access: 'member', role: 'sibling',
+    color: '#2E7D5B', userId: null, openingBalance: 0, isActive: true,
+  }));
+  await assertSucceeds(deleteDoc(doc(db, `families/${FAM}/members/kosong`)));
+  // Anggota bertransaksi dinonaktifkan + akun dilepas dalam satu batch.
+  const batch = writeBatch(db);
+  batch.update(doc(db, `families/${FAM}/members/kakak`), {
+    isActive: false, userId: null,
+  });
+  batch.set(doc(db, `families/${FAM}/waLinks/kakak`), { revoked: true }, { merge: true });
+  batch.update(doc(db, 'users/uid-kakak'), {
+    familyId: null, memberId: null, role: null, access: null,
+  });
+  await assertSucceeds(batch.commit());
+  const txSnap = await getDoc(doc(db, `families/${FAM}/transactions/tx-kakak`));
+  assert.equal(txSnap.data().forMemberId, 'kakak');
+  // Anggota biasa tidak bisa melepas akun orang lain.
+  await assertFails(updateDoc(doc(kakak(), 'users/uid-papa'), {
+    familyId: null, memberId: null, role: null, access: null,
+  }));
 });

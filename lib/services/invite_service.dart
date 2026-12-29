@@ -56,6 +56,9 @@ class InviteService {
     required MemberRole role,
     required String memberName,
     required String createdBy,
+    String? memberId,
+    AccessLevel? access,
+    String? label,
     Duration expireIn = const Duration(days: 3),
   }) async {
     try {
@@ -66,6 +69,9 @@ class InviteService {
         familyId: familyId,
         role: role,
         memberName: memberName,
+        memberId: memberId,
+        access: access,
+        label: label,
         expiredAt: expiredAt,
         createdBy: createdBy,
       );

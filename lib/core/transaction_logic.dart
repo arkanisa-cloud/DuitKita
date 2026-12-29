@@ -15,7 +15,7 @@ DateTime duitNow() => duitClock();
 /// menghapus untuk dirinya sendiri dan anggota child (Fafa).
 /// Semua boleh melihat semua transaksi.
 bool canRecordFor(UserModel user, MemberModel target) {
-  return target.id == user.memberId || target.role == MemberRole.child;
+  return target.id == user.memberId || target.isChild;
 }
 
 bool canModifyTransaction(
@@ -29,7 +29,7 @@ bool canModifyTransaction(
   }
   if (transaction.forMemberId == user.memberId) return true;
   final owner = members.where((m) => m.id == transaction.forMemberId);
-  return owner.isNotEmpty && owner.first.role == MemberRole.child;
+  return owner.isNotEmpty && owner.first.isChild;
 }
 
 /// Hak membuat transfer: dari diri sendiri ke anggota mana pun,

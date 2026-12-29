@@ -135,3 +135,4 @@ setiap container dibuat ulang. Tidak ada port yang dibuka.
   jadi pesan yang terkirim ulang tidak menjadi transaksi dobel.
   Transaksi hasil bot ditandai `source: "whatsapp"` dan keterangan
   berisi teks pesan aslinya.
+Bot memakai nama dan label anggota dari data (mis. Anak kos, Suami), alias adek/kakak mengikuti label, dan profil anak mana pun bisa disebut namanya. Anggota nonaktif/dihapus tidak dilayani. Saat start bot mengisi access/label data lama dari role/nama.

@@ -155,8 +155,9 @@ class MembersScreen extends ConsumerWidget {
     String familyId,
   ) async {
     final nameController = TextEditingController();
+    final labelController = TextEditingController();
     final balanceController = TextEditingController();
-    var role = MemberRole.child;
+    var access = AccessLevel.child;
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -168,8 +169,8 @@ class MembersScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Untuk profil tanpa akun, misalnya Adek. Anggota yang '
-                  'punya akun gabung lewat kode undangan.',
+                  'Nama dan panggilan bebas, misalnya Papa, Kakak, '
+                  'Suami, atau Anak kos. Boleh banyak anggota sejenis.',
                   style: TextStyle(fontSize: 14, color: DuitColors.muted),
                 ),
                 const SizedBox(height: 16),
@@ -182,26 +183,51 @@ class MembersScreen extends ConsumerWidget {
                     border: OutlineInputBorder(),
                   ),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: labelController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Panggilan di keluarga',
+                    hintText: 'Kakak',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Peran',
+                  'Jenis anggota',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    for (final option in MemberRole.values)
+                    for (final option in AccessLevel.values)
                       ChoiceChip(
-                        label: Text(switch (option) {
-                          MemberRole.parent => 'Orang tua',
-                          MemberRole.sibling => 'Kakak',
-                          MemberRole.child => 'Adek (tanpa akun)',
-                        }),
-                        selected: role == option,
-                        onSelected: (_) => setSheetState(() => role = option),
+                        label: Text(option.humanLabel),
+                        selected: access == option,
+                        onSelected: (_) =>
+                            setSheetState(() => access = option),
                       ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  switch (access) {
+                    AccessLevel.admin =>
+                      'Bisa mengundang, mengatur anggota, dan bot. '
+                          'Setelah ditambah, beri kode undangannya.',
+                    AccessLevel.member =>
+                      'Mencatat untuk dirinya dan profil anak. '
+                          'Setelah ditambah, beri kode undangannya.',
+                    AccessLevel.child =>
+                      'Tidak punya akun; dicatat oleh anggota lain.',
+                  },
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: DuitColors.muted,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextField(
@@ -238,30 +264,94 @@ class MembersScreen extends ConsumerWidget {
       );
       return;
     }
+    final label = labelController.text.trim().isEmpty
+        ? name
+        : labelController.text.trim();
     try {
-      await ref
+      final memberId = await ref
           .read(memberServiceProvider)
           .addMember(
             familyId: familyId,
             name: name,
-            role: role,
+            label: label,
+            access: access,
+            role: access.legacyRole,
             color: switch (name.toLowerCase()) {
               'papa' => '#1D6FB8',
               'mama' => '#B84A6B',
               'kakak' => '#2E7D5B',
               'adek' => '#9C5E10',
-              _ => switch (role) {
-                MemberRole.parent => '#1D6FB8',
-                MemberRole.sibling => '#2E7D5B',
-                MemberRole.child => '#9C5E10',
+              _ => switch (access) {
+                AccessLevel.admin => '#1D6FB8',
+                AccessLevel.member => '#2E7D5B',
+                AccessLevel.child => '#9C5E10',
               },
             },
             openingBalance: int.tryParse(balanceController.text) ?? 0,
           );
-      if (context.mounted) {
+      if (!context.mounted) return;
+      if (access == AccessLevel.child) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$name ditambahkan.')));
+        return;
       }
+      // Anggota berakun: undangan terikat profil yang baru dibuat.
+      final uid = ref.read(currentUserDocProvider).value?.uid;
+      if (uid == null) return;
+      final inviteService = ref.read(inviteServiceProvider);
+      final invite = await inviteService.createInvite(
+        familyId: familyId,
+        role: access.legacyRole,
+        memberName: name,
+        memberId: memberId,
+        access: access,
+        label: label,
+        createdBy: uid,
+      );
+      if (!context.mounted) return;
+      final fullCode = inviteService.formatInviteString(
+        familyId,
+        invite.code,
+      );
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Kode undangan untuk $name'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Minta $name memasang aplikasi, membuat akun, lalu '
+                'memasukkan kode ini:',
+              ),
+              const SizedBox(height: 16),
+              SelectableText(
+                fullCode,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 2,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Berlaku 3 hari dan hanya sekali pakai.',
+                style: TextStyle(color: DuitColors.muted, fontSize: 14),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: fullCode));
+                Navigator.pop(ctx);
+              },
+              child: const Text('Salin & tutup'),
+            ),
+          ],
+        ),
+      );
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -394,7 +484,7 @@ class MembersScreen extends ConsumerWidget {
     final membersAsync = ref.watch(membersProvider);
     final transactions = ref.watch(transactionsProvider).value ?? [];
     final userDoc = ref.watch(currentUserDocProvider).value;
-    final isParent = userDoc?.role == UserRole.parent;
+    final isParent = userDoc?.isAdmin ?? false;
     final family = ref.watch(familyProvider).value;
 
     return SafeArea(
@@ -412,7 +502,7 @@ class MembersScreen extends ConsumerWidget {
           // Bootstrap: Kakak pembuat keluarga boleh mengundang orang
           // tua sampai orang tua pertama bergabung. Setelah itu hanya
           // orang tua yang membuat kode.
-          final hasParent = members.any((m) => m.role == MemberRole.parent);
+          final hasParent = members.any((m) => m.isAdmin);
           final isBootstrapCreator =
               !isParent && !hasParent && family?.createdBy == userDoc?.uid;
           final canInvite = isParent || isBootstrapCreator;
@@ -743,12 +833,15 @@ class MembersScreen extends ConsumerWidget {
   }
 
   String _roleLabel(MemberModel member, String? myMemberId) {
-    if (member.id == myMemberId) return 'Kamu';
-    return switch (member.role) {
-      MemberRole.parent => 'Orang tua',
-      MemberRole.sibling => 'Kakak',
-      MemberRole.child => 'Tanpa akun',
+    final base = member.label.trim().isNotEmpty
+        ? member.label.trim()
+        : member.name;
+    final kind = switch (member.access) {
+      AccessLevel.admin => 'pengelola',
+      AccessLevel.member => 'anggota',
+      AccessLevel.child => 'tanpa akun',
     };
+    return '$base · $kind${member.id == myMemberId ? ' · kamu' : ''}';
   }
 }
 
