@@ -61,6 +61,26 @@ service cloud.firestore {
       return get(memberPath(familyId, memberId)).data.get('access', null);
     }
 
+    // Anggota biasa (Kakak dan sejenisnya), bukan pengelola/child.
+    // Data lama tanpa access dibaca dari role sibling.
+    function isRegularMemberOf(familyId) {
+      return isMemberOf(familyId)
+        && (myData().get('access', null) == 'member'
+            || (myData().get('access', null) == null
+                && myRole() == 'sibling'));
+    }
+
+    function isChildData(data) {
+      return data.get('access', null) == 'child'
+        || (data.get('access', null) == null
+            && data.get('role', null) == 'child');
+    }
+
+    function isChildMember(familyId, memberId) {
+      return memberExists(familyId, memberId)
+        && isChildData(get(memberPath(familyId, memberId)).data);
+    }
+
     function memberPath(familyId, memberId) {
       return /databases/$(database)/documents/families/$(familyId)/members/$(memberId);
     }
@@ -280,9 +300,14 @@ service cloud.firestore {
                in ['parent', 'sibling', 'child']
           && openingValid(request.resource.data)
           && (
-            // Orang tua menambah profil tanpa akun (mis. Adek).
+            // Pengelola menambah profil tanpa akun jenis apa pun.
             (isParentOf(familyId)
              && request.resource.data.get('userId', null) == null)
+            // Anggota biasa hanya menambah profil anak tanpa akun.
+            || (isRegularMemberOf(familyId)
+                && isChildData(request.resource.data)
+                && request.resource.data.get('role', null) == 'child'
+                && request.resource.data.get('userId', null) == null)
             // Gabung dengan undangan sah, dalam transaksi yang sama.
             || (iHaveNoFamily()
                 && request.resource.data.get('userId', null) == request.auth.uid
@@ -330,6 +355,15 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['openingBalance', 'openingBalances'])
               && openingValid(request.resource.data))
+            // Anggota biasa menonaktifkan profil anak berriwayat:
+            // hanya isActive/userId, jenisnya tetap profil anak.
+            || (isRegularMemberOf(familyId)
+              && isChildData(resource.data)
+              && isChildData(request.resource.data)
+              && request.resource.data.get('isActive', true) == false
+              && request.resource.data.get('userId', null) == null
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['isActive', 'userId']))
           ))
           // Klaim profil lama dengan undangan khusus profil ini:
           // memberId sama, riwayat utuh, sekali pakai.
@@ -347,11 +381,14 @@ service cloud.firestore {
                    request.resource.data.get('role', null)))
         );
 
-        // Hapus permanen hanya pengelola dan bukan diri sendiri;
-        // aplikasi memastikan profil belum punya transaksi (yang
-        // sudah punya riwayat dinonaktifkan, bukan dihapus).
-        allow delete: if isParentOf(familyId)
-          && memberId != myData().get('memberId', null);
+        // Hapus permanen: pengelola untuk siapa pun selain dirinya,
+        // anggota biasa hanya profil anak. Aplikasi memastikan
+        // profil belum punya transaksi (yang sudah punya riwayat
+        // dinonaktifkan, bukan dihapus).
+        allow delete: if memberId != myData().get('memberId', null)
+          && (isParentOf(familyId)
+              || (isRegularMemberOf(familyId)
+                  && isChildData(resource.data)));
       }
 
       // ─── transactions/{transactionId} ─────────
@@ -402,14 +439,19 @@ service cloud.firestore {
       // ─── categories/{categoryId} ──────────────
       match /categories/{categoryId} {
         allow get, list: if isMemberOf(familyId);
-        allow create: if isMemberOf(familyId)
-          && myRole() in ['parent', 'sibling']
+        allow create: if (isParentOf(familyId)
+            || isRegularMemberOf(familyId))
           && request.resource.data.get('type', null) in ['income', 'expense'];
-        allow update: if isMemberOf(familyId)
-          && myRole() in ['parent', 'sibling'];
-        // Kategori sistem diarsipkan, bukan dihapus; custom boleh dihapus.
-        allow delete: if isMemberOf(familyId)
-          && myRole() in ['parent', 'sibling']
+        // Arsip/pulihkan dan suntingan ringan saja; jenis dan
+        // penanda bawaan tidak bisa diubah untuk mengakali hapus.
+        allow update: if (isParentOf(familyId)
+            || isRegularMemberOf(familyId))
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'icon', 'color', 'isArchived']);
+        // Kategori bawaan diarsipkan, bukan dihapus; custom boleh
+        // dihapus permanen (aplikasi mengarsipkan yang sudah dipakai).
+        allow delete: if (isParentOf(familyId)
+            || isRegularMemberOf(familyId))
           && resource.data.get('isSystem', false) == false;
       }
 
@@ -418,7 +460,12 @@ service cloud.firestore {
         // Daftar kode hanya untuk orang tua keluarga ini. Calon yang
         // belum punya keluarga hanya bisa mengambil kode persis yang
         // ia ketik, tidak bisa mendaftar/menebak dari daftar.
-        allow list: if isParentOf(familyId) || isBootstrapCreator(familyId);
+        allow list: if isParentOf(familyId) || isBootstrapCreator(familyId)
+          // Anggota biasa hanya mendaftar undangan milik profil anak
+          // yang akan ia hapus (query wajib menyaring memberId itu).
+          || (isRegularMemberOf(familyId)
+              && isChildMember(familyId,
+                   resource.data.get('memberId', null)));
         allow get: if isParentOf(familyId) || isBootstrapCreator(familyId)
           || iHaveNoFamily();
 
@@ -456,7 +503,10 @@ service cloud.firestore {
           && getAfter(userDocPath(request.auth.uid)).data
                .get('familyId', null) == familyId;
 
-        allow delete: if isParentOf(familyId) || isBootstrapCreator(familyId);
+        allow delete: if isParentOf(familyId) || isBootstrapCreator(familyId)
+          || (isRegularMemberOf(familyId)
+              && isChildMember(familyId,
+                   resource.data.get('memberId', null)));
       }
 
       // ─── waLinkCodes/{codeHash} ───────────────
@@ -488,11 +538,15 @@ service cloud.firestore {
       // supaya nomor lama tidak hidup lagi dari daftar izin server).
       match /waLinks/{memberId} {
         allow get, list: if isMemberOf(familyId);
-        allow create: if isParentOf(familyId)
+        allow create: if (isParentOf(familyId)
+            || (isRegularMemberOf(familyId)
+                && isChildMember(familyId, memberId)))
           && request.resource.data.get('revoked', false) == true
           && request.resource.data.keys().hasOnly(['revoked']);
         allow update: if (canManageWa(familyId, memberId)
-            || isParentOf(familyId))
+            || isParentOf(familyId)
+            || (isRegularMemberOf(familyId)
+                && isChildMember(familyId, memberId)))
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['revoked'])
           && request.resource.data.get('revoked', false) == true;

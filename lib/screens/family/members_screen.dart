@@ -152,8 +152,10 @@ class MembersScreen extends ConsumerWidget {
   Future<void> _addMember(
     BuildContext context,
     WidgetRef ref,
-    String familyId,
-  ) async {
+    String familyId, {
+    required AccessLevel actorAccess,
+  }) async {
+    final childOnly = actorAccess == AccessLevel.member;
     final nameController = TextEditingController();
     final labelController = TextEditingController();
     final balanceController = TextEditingController();
@@ -162,16 +164,20 @@ class MembersScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => AlertDialog(
-          title: const Text('Tambah anggota'),
+          title: Text(childOnly ? 'Tambah profil anak' : 'Tambah anggota'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Nama dan panggilan bebas, misalnya Papa, Kakak, '
-                  'Suami, atau Anak kos. Boleh banyak anggota sejenis.',
-                  style: TextStyle(fontSize: 14, color: DuitColors.muted),
+                Text(
+                  childOnly
+                      ? 'Profil anak tidak punya akun dan dicatat oleh '
+                            'anggota lain. Boleh banyak profil anak.'
+                      : 'Nama dan panggilan bebas, misalnya Papa, Kakak, '
+                            'Suami, atau Anak kos. Boleh banyak anggota '
+                            'sejenis.',
+                  style: const TextStyle(fontSize: 14, color: DuitColors.muted),
                 ),
                 const SizedBox(height: 16),
                 TextField(
@@ -203,12 +209,14 @@ class MembersScreen extends ConsumerWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final option in AccessLevel.values)
+                    for (final option
+                        in childOnly
+                            ? const [AccessLevel.child]
+                            : AccessLevel.values)
                       ChoiceChip(
                         label: Text(option.humanLabel),
                         selected: access == option,
-                        onSelected: (_) =>
-                            setSheetState(() => access = option),
+                        onSelected: (_) => setSheetState(() => access = option),
                       ),
                   ],
                 ),
@@ -224,10 +232,7 @@ class MembersScreen extends ConsumerWidget {
                     AccessLevel.child =>
                       'Tidak punya akun; dicatat oleh anggota lain.',
                   },
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: DuitColors.muted,
-                  ),
+                  style: const TextStyle(fontSize: 14, color: DuitColors.muted),
                 ),
                 const SizedBox(height: 16),
                 TextField(
@@ -309,10 +314,7 @@ class MembersScreen extends ConsumerWidget {
         createdBy: uid,
       );
       if (!context.mounted) return;
-      final fullCode = inviteService.formatInviteString(
-        familyId,
-        invite.code,
-      );
+      final fullCode = inviteService.formatInviteString(familyId, invite.code);
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -485,6 +487,8 @@ class MembersScreen extends ConsumerWidget {
     final transactions = ref.watch(transactionsProvider).value ?? [];
     final userDoc = ref.watch(currentUserDocProvider).value;
     final isParent = userDoc?.isAdmin ?? false;
+    final isRegularMember = userDoc?.isRegularMember ?? false;
+    final canAddMember = isParent || isRegularMember;
     final family = ref.watch(familyProvider).value;
 
     return SafeArea(
@@ -531,10 +535,10 @@ class MembersScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        isParent
+                        canAddMember
                             ? 'Tambahkan anggota pertama, misalnya '
                                   'profil Adek tanpa akun.'
-                            : 'Minta Papa atau Mama menambahkan '
+                            : 'Minta pengelola keluarga menambahkan '
                                   'anggota keluarga.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
@@ -542,15 +546,23 @@ class MembersScreen extends ConsumerWidget {
                           color: DuitColors.muted,
                         ),
                       ),
-                      if (isParent && userDoc?.familyId != null) ...[
+                      if (canAddMember && userDoc?.familyId != null) ...[
                         const SizedBox(height: 16),
                         FilledButton(
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(200, 54),
                           ),
-                          onPressed: () =>
-                              _addMember(context, ref, userDoc!.familyId!),
-                          child: const Text('Tambah anggota'),
+                          onPressed: () => _addMember(
+                            context,
+                            ref,
+                            userDoc!.familyId!,
+                            actorAccess: userDoc.effectiveAccess!,
+                          ),
+                          child: Text(
+                            isRegularMember
+                                ? 'Tambah profil anak'
+                                : 'Tambah anggota',
+                          ),
                         ),
                       ],
                     ],
@@ -644,7 +656,7 @@ class MembersScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-              if (isParent) ...[
+              if (canAddMember) ...[
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
@@ -658,13 +670,20 @@ class MembersScreen extends ConsumerWidget {
                     ),
                     onPressed: userDoc?.familyId == null
                         ? null
-                        : () => _addMember(context, ref, userDoc!.familyId!),
+                        : () => _addMember(
+                            context,
+                            ref,
+                            userDoc!.familyId!,
+                            actorAccess: userDoc.effectiveAccess!,
+                          ),
                     icon: const DuitIcon(
                       DuitIconKind.plus,
                       color: Colors.white,
                       size: 20,
                     ),
-                    label: const Text('Tambah anggota'),
+                    label: Text(
+                      isRegularMember ? 'Tambah profil anak' : 'Tambah anggota',
+                    ),
                   ),
                 ),
               ],

@@ -72,6 +72,8 @@ class MemberDetailScreen extends ConsumerWidget {
                   for (var i = 0; i < 6; i++) DateTime(now.year, now.month - i),
                 ];
                 final isParent = user?.isAdmin ?? false;
+                final canRemoveChild =
+                    (user?.isRegularMember ?? false) && member.isChild;
 
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
@@ -94,10 +96,7 @@ class MemberDetailScreen extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                _roleLabel(
-                                  member,
-                                  member.id == user?.memberId,
-                                ),
+                                _roleLabel(member, member.id == user?.memberId),
                                 style: const TextStyle(
                                   fontSize: 14,
                                   color: DuitColors.muted,
@@ -136,7 +135,11 @@ class MemberDetailScreen extends ConsumerWidget {
                               minimumSize: const Size.fromHeight(54),
                             ),
                             onPressed: () => _claimChild(
-                              context, ref, member, user!.familyId!, user.uid,
+                              context,
+                              ref,
+                              member,
+                              user!.familyId!,
+                              user.uid,
                             ),
                             icon: const Icon(Icons.key_outlined, size: 20),
                             label: const Text('Sudah bisa catat sendiri'),
@@ -151,9 +154,15 @@ class MemberDetailScreen extends ConsumerWidget {
                               minimumSize: const Size.fromHeight(54),
                             ),
                             onPressed: () => _returnToChild(
-                              context, ref, member, user!.familyId!,
+                              context,
+                              ref,
+                              member,
+                              user!.familyId!,
                             ),
-                            icon: const Icon(Icons.child_care_outlined, size: 20),
+                            icon: const Icon(
+                              Icons.child_care_outlined,
+                              size: 20,
+                            ),
                             label: const Text('Kembalikan jadi profil anak'),
                           ),
                         ),
@@ -168,13 +177,45 @@ class MemberDetailScreen extends ConsumerWidget {
                               minimumSize: const Size.fromHeight(54),
                             ),
                             onPressed: () => _removeMember(
-                              context, ref, member, members, user!,
+                              context,
+                              ref,
+                              member,
+                              members,
+                              user!,
                             ),
-                            icon: const Icon(Icons.person_remove_outlined, size: 20),
+                            icon: const Icon(
+                              Icons.person_remove_outlined,
+                              size: 20,
+                            ),
                             label: Text('Hapus ${member.name} dari keluarga'),
                           ),
                         ),
                       ],
+                    ],
+                    if (canRemoveChild && user?.familyId != null) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: DuitColors.expense,
+                            minimumSize: const Size.fromHeight(54),
+                          ),
+                          onPressed: () => _removeMember(
+                            context,
+                            ref,
+                            member,
+                            members,
+                            user!,
+                          ),
+                          icon: const Icon(
+                            Icons.person_remove_outlined,
+                            size: 20,
+                          ),
+                          label: Text('Hapus ${member.name} dari keluarga'),
+                        ),
+                      ),
                     ],
                     const SizedBox(height: 16),
                     Container(
@@ -488,7 +529,9 @@ class MemberDetailScreen extends ConsumerWidget {
   }
 
   String _roleLabel(MemberModel member, bool isSelf) {
-    final base = member.label.trim().isNotEmpty ? member.label.trim() : member.name;
+    final base = member.label.trim().isNotEmpty
+        ? member.label.trim()
+        : member.name;
     final kind = switch (member.access) {
       AccessLevel.admin => 'pengelola',
       AccessLevel.member => 'anggota',
@@ -616,10 +659,9 @@ class MemberDetailScreen extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      await ref.read(memberServiceProvider).returnToChild(
-            familyId: familyId,
-            target: member,
-          );
+      await ref
+          .read(memberServiceProvider)
+          .returnToChild(familyId: familyId, target: member);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${member.name} jadi profil anak lagi.')),
@@ -650,6 +692,7 @@ class MemberDetailScreen extends ConsumerWidget {
       target: member,
       myMemberId: user.memberId as String,
       adminCount: adminCount,
+      actorAccess: user.effectiveAccess ?? AccessLevel.member,
     );
     if (blocked != null) {
       ScaffoldMessenger.of(context)
@@ -684,11 +727,14 @@ class MemberDetailScreen extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      final deleted = await ref.read(memberServiceProvider).removeOrDeactivate(
+      final deleted = await ref
+          .read(memberServiceProvider)
+          .removeOrDeactivate(
             familyId: user.familyId as String,
             target: member,
             myMemberId: user.memberId as String,
             adminCount: adminCount,
+            actorAccess: user.effectiveAccess ?? AccessLevel.member,
           );
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -706,7 +752,10 @@ class MemberDetailScreen extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              friendlyErrorMessage(e, fallback: 'Belum bisa menghapus anggota.'),
+              friendlyErrorMessage(
+                e,
+                fallback: 'Belum bisa menghapus anggota.',
+              ),
             ),
           ),
         );

@@ -127,7 +127,7 @@ export function summarize({ members, transactions, now = new Date() }) {
 }
 
 export function buildContext({ members, transactions, customCategories,
-  now = new Date() }) {
+  archivedCategoryIds = [], now = new Date() }) {
   const nameOf = (id) => members.find((m) => m.id === id)?.name ?? '?';
   const { balances, monthIn, monthOut, dated } =
     summarize({ members, transactions, now });
@@ -139,6 +139,10 @@ export function buildContext({ members, transactions, customCategories,
     `Bulan ini: pemasukan ${rupiah(monthIn)}, ` +
       `pengeluaran ${rupiah(monthOut)}.`,
   ];
+  if (archivedCategoryIds?.length) {
+    lines.push('Kategori disembunyikan, jangan dipakai mencatat: ' +
+      archivedCategoryIds.join(', '));
+  }
   if (customCategories?.length) {
     lines.push('Kategori custom: ' + customCategories
       .map((c) => `${c.name} (${c.id}, ${c.type})`).join(', '));
@@ -215,12 +219,14 @@ export function extractDraft(text) {
 // Validasi draft usulan AI di server. Mengembalikan bentuk parsed yang
 // sama dengan parser.js, atau null bila tidak sah.
 export function validateDraft(draft, { sender, members, customCategories,
-  allowed }) {
+  archivedCategoryIds = [], allowed }) {
   if (!draft || typeof draft !== 'object') return null;
   const amount = Math.round(Number(draft.amount));
   if (!Number.isFinite(amount) || amount < 100 || amount > 1e12) return null;
   if (!['income', 'expense'].includes(draft.type)) return null;
-  const categories = [...SYSTEM_CATEGORIES, ...(customCategories || [])];
+  const archived = new Set(archivedCategoryIds);
+  const categories = [...SYSTEM_CATEGORIES, ...(customCategories || [])]
+    .filter((c) => !archived.has(c.id));
   const category = categories.find((c) => c.id === draft.categoryId);
   if (!category || category.type !== draft.type) return null;
   const wanted = String(draft.targetName || '').toLowerCase();

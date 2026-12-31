@@ -117,6 +117,10 @@ test('validateDraft: sah, alias adek, dan penolakan server', () => {
   assert.equal(validateDraft({ amount: -5, type: 'expense',
     categoryId: 'sys-transport', targetName: 'Mama' }, base), null);
   assert.equal(validateDraft(null, base), null);
+  // Kategori yang disembunyikan keluarga ditolak untuk draft AI.
+  assert.equal(validateDraft({ amount: 20000, type: 'expense',
+    categoryId: 'sys-transport', targetName: 'Mama' },
+  { ...base, archivedCategoryIds: ['sys-transport'] }), null);
 });
 
 test('askGemini memakai mock fetch dan mengembalikan draft', async () => {

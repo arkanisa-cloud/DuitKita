@@ -7,6 +7,14 @@ class UserModel {
       access == AccessLevel.admin ||
       (access == null && role == UserRole.parent);
 
+  /// Hak efektif termasuk data lama tanpa field access.
+  AccessLevel? get effectiveAccess => familyId == null
+      ? null
+      : access ??
+            (role == UserRole.parent ? AccessLevel.admin : AccessLevel.member);
+
+  bool get isRegularMember => effectiveAccess == AccessLevel.member;
+
   final String uid;
   final String name;
   final String email;

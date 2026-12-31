@@ -6,10 +6,18 @@ import '../core/exceptions.dart';
 import '../core/enums.dart';
 import '../models/category_model.dart';
 
+/// Keputusan hapus kategori: bawaan atau sudah dipakai selalu
+/// diarsipkan; hanya custom yang belum dipakai dihapus permanen.
+bool categoryShouldArchive({
+  required bool isSystem,
+  required bool hasTransactions,
+}) => isSystem || hasTransactions;
+
 /// Service untuk CRUD kategori.
-/// Parent & Sibling boleh CRUD (enforced by security rules).
+/// Pengelola & anggota biasa boleh mengelola (ditegakkan rules).
 class CategoryService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // Lazy agar service bisa dibuat di test tanpa Firebase terinisialisasi.
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   CollectionReference _categoriesCol(String familyId) => _firestore
       .collection(FirestorePaths.families)
@@ -94,14 +102,23 @@ class CategoryService {
   }
 
   // ─── Hapus / arsip ───────────────────────────────
-  /// Kategori yang sudah dipakai transaksi diarsipkan, bukan dihapus,
-  /// agar laporan lama tetap punya nama kategori. Mengembalikan true
-  /// bila diarsipkan, false bila benar-benar dihapus.
+  /// Kategori bawaan dan kategori yang sudah dipakai transaksi
+  /// diarsipkan (disembunyikan dari pilihan baru, bisa dipulihkan),
+  /// bukan dihapus, agar laporan lama tetap punya nama kategori dan
+  /// rules kategori bawaan tidak dilanggar. Hanya kategori custom
+  /// yang belum pernah dipakai yang dihapus permanen. Mengembalikan
+  /// true bila diarsipkan, false bila benar-benar dihapus.
   Future<bool> deleteOrArchiveCategory({
     required String familyId,
     required String categoryId,
   }) async {
     try {
+      final ref = _categoriesCol(familyId).doc(categoryId);
+      final category = await ref.get();
+      if (!category.exists) {
+        throw const CategoryException('Kategori ini sudah tidak ada.');
+      }
+      final data = category.data() as Map<String, dynamic>? ?? {};
       final used = await _firestore
           .collection(FirestorePaths.families)
           .doc(familyId)
@@ -109,15 +126,43 @@ class CategoryService {
           .where('categoryId', isEqualTo: categoryId)
           .limit(1)
           .get();
-      final ref = _categoriesCol(familyId).doc(categoryId);
-      if (used.docs.isNotEmpty) {
+      if (categoryShouldArchive(
+        isSystem: data['isSystem'] as bool? ?? false,
+        hasTransactions: used.docs.isNotEmpty,
+      )) {
         await ref.update({'isArchived': true});
         return true;
       }
       await ref.delete();
       return false;
+    } on CategoryException {
+      rethrow;
     } on FirebaseException catch (e) {
-      throw CategoryException('Gagal menghapus kategori: ${e.message}');
+      throw CategoryException(
+        friendlyErrorMessage(
+          e,
+          fallback: 'Kategori belum bisa dihapus. Coba lagi sebentar.',
+        ),
+      );
+    }
+  }
+
+  /// Pulihkan kategori terarsip agar muncul lagi saat mencatat.
+  Future<void> restoreCategory({
+    required String familyId,
+    required String categoryId,
+  }) async {
+    try {
+      await _categoriesCol(familyId)
+          .doc(categoryId)
+          .update({'isArchived': false});
+    } on FirebaseException catch (e) {
+      throw CategoryException(
+        friendlyErrorMessage(
+          e,
+          fallback: 'Kategori belum bisa dipulihkan. Coba lagi sebentar.',
+        ),
+      );
     }
   }
 

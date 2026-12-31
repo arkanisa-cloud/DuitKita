@@ -90,6 +90,9 @@ async function loadFamily(familyId = FAMILY_ID) {
     customCategories: categories.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((c) => !c.isSystem && !c.isArchived),
+    archivedCategoryIds: categories.docs
+      .filter((d) => d.data().isArchived === true)
+      .map((d) => d.id),
     links: links.docs.map((d) => ({ memberId: d.id, ...d.data() })),
   };
 }
@@ -387,6 +390,7 @@ async function handleText(sock, jid, number, text, messageId, botFamilyId = null
     memberNames: fam.members.map((m) => m.name),
     aliases,
     customCategories: fam.customCategories,
+    archivedCategoryIds: fam.archivedCategoryIds,
   });
   if (parsed.ok) {
     const target = fam.members.find((m) => m.name === parsed.targetName);
@@ -429,6 +433,7 @@ async function handleText(sock, jid, number, text, messageId, botFamilyId = null
       const contextText = buildContext({
         members: fam.members, transactions,
         customCategories: fam.customCategories,
+        archivedCategoryIds: fam.archivedCategoryIds,
       });
       const { reply: aiReply, draft } = await askGemini({
         apiKey: process.env.GEMINI_API_KEY,
@@ -444,7 +449,8 @@ async function handleText(sock, jid, number, text, messageId, botFamilyId = null
       remember(scope, 'bot', aiReply);
       const valid = validateDraft(draft, {
         sender, members: fam.members,
-        customCategories: fam.customCategories, allowed,
+        customCategories: fam.customCategories,
+        archivedCategoryIds: fam.archivedCategoryIds, allowed,
       });
       if (!valid) return reply(aiReply || unknownText());
       const intro = aiReply ? `${aiReply}\n\n` : '';
