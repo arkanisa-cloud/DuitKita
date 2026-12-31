@@ -92,3 +92,15 @@ test('tidak paham: tanpa nominal, nominal ganda, tanpa kategori', () => {
     assert.doesNotMatch(r.reason, /maaf/i);
   }
 });
+
+
+test('kategori terarsip tidak dipakai bot', () => {
+  const archived = { archivedCategoryIds: ['sys-transport'] };
+  assert.equal(parse('bensin 100rb', archived).ok, false);
+  assert.equal(parse('pengeluaran bensin 100rb', archived).categoryId,
+    'sys-lainnya-keluar');
+  assert.equal(parse('arisan 100rb', {
+    customCategories: [{ id: 'cat-1', name: 'Arisan', type: 'expense' }],
+    archivedCategoryIds: ['cat-1'],
+  }).ok, false);
+});

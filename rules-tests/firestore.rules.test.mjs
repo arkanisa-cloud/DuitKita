@@ -10,7 +10,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs,
-  writeBatch, runTransaction, Timestamp, serverTimestamp,
+  writeBatch, runTransaction, Timestamp, serverTimestamp, query, where,
 } from 'firebase/firestore';
 
 let env;
@@ -77,6 +77,14 @@ beforeEach(async () => {
     await setDoc(doc(db, `families/${FAM}/categories/sys-belanja`), {
       name: 'Belanja dapur', type: 'expense', icon: 'cart', color: '#607D8B',
       isSystem: true, isArchived: false,
+    });
+    await setDoc(doc(db, `families/${FAM}/categories/hobi`), {
+      name: 'Hobi', type: 'expense', icon: 'star', color: '#607D8B',
+      isSystem: false, isArchived: false,
+    });
+    await setDoc(doc(db, `families/${FAM}/categories/sys-sekolah`), {
+      name: 'Sekolah', type: 'expense', icon: 'book', color: '#2E7D5B',
+      isSystem: true, isArchived: true,
     });
     await setDoc(doc(db, `families/${FAM}/invites/ABCD1234`), {
       familyId: FAM, role: 'sibling', memberName: 'Kakak', isUsed: false, createdBy: 'uid-papa',
@@ -189,12 +197,22 @@ test('dokumen users tidak bisa dipakai naik peran atau pindah keluarga', async (
   await assertFails(getDocs(collection(db, 'users')));
 });
 
-test('anggota dan kategori: orang tua kelola anggota, Kakak kelola kategori', async () => {
-  await assertFails(setDoc(doc(kakak(), `families/${FAM}/members/baru`), {
-    name: 'Baru', role: 'child', color: '#9C5E10', openingBalance: 0, isActive: true,
+test('anggota dan kategori: Kakak kelola profil anak dan kategori', async () => {
+  // Anggota biasa boleh menambah profil anak, bukan dewasa/admin.
+  await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/members/baru`), {
+    name: 'Baru', label: 'Adek', access: 'child', role: 'child',
+    color: '#9C5E10', userId: null, openingBalance: 0, isActive: true,
   }));
-  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/members/baru`), {
-    name: 'Baru', role: 'child', color: '#9C5E10', openingBalance: 0, isActive: true,
+  await assertFails(setDoc(doc(kakak(), `families/${FAM}/members/dewasa`), {
+    name: 'Dewasa', label: 'Kakak', access: 'member', role: 'sibling',
+    color: '#2E7D5B', userId: null, openingBalance: 0, isActive: true,
+  }));
+  await assertFails(setDoc(doc(kakak(), `families/${FAM}/members/admin-baru`), {
+    name: 'Admin', label: 'Papa', access: 'admin', role: 'parent',
+    color: '#1D6FB8', userId: null, openingBalance: 0, isActive: true,
+  }));
+  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/members/baru2`), {
+    name: 'Baru2', role: 'child', color: '#9C5E10', openingBalance: 0, isActive: true,
   }));
   // Orang tua pun tidak bisa mengaitkan profil ke akun sembarangan.
   await assertFails(setDoc(doc(papa(), `families/${FAM}/members/siluman`), {
@@ -231,12 +249,33 @@ test('anggota dan kategori: orang tua kelola anggota, Kakak kelola kategori', as
   // Nama/warna tetap orang tua saja.
   await assertFails(updateDoc(doc(kakak(), `families/${FAM}/members/kakak`), { name: 'X' }));
   await assertSucceeds(updateDoc(doc(papa(), `families/${FAM}/members/kakak`), { name: 'Kakak' }));
-  await assertFails(deleteDoc(doc(kakak(), `families/${FAM}/members/adek`)));
+  // Anggota biasa menghapus profil anak kosong; dewasa ditolak.
+  await assertSucceeds(deleteDoc(doc(kakak(), `families/${FAM}/members/baru`)));
+  await assertFails(deleteDoc(doc(kakak(), `families/${FAM}/members/papa`)));
+  await assertFails(deleteDoc(doc(kakak(), `families/${FAM}/members/mama`)));
   await assertFails(deleteDoc(doc(papa(), `families/${FAM}/members/papa`)));
-  await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/categories/hobi`), {
-    name: 'Hobi', type: 'expense', icon: 'star', color: '#607D8B',
+  await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/categories/arisan`), {
+    name: 'Arisan', type: 'expense', icon: 'star', color: '#607D8B',
     isSystem: false, isArchived: false,
   }));
+  // Bug 1.3.1: kategori bawaan tidak dihapus permanen, tetapi
+  // anggota/pengelola bisa mengarsipkan dan memulihkannya.
+  await assertFails(deleteDoc(doc(kakak(), `families/${FAM}/categories/sys-belanja`)));
+  await assertFails(deleteDoc(doc(papa(), `families/${FAM}/categories/sys-belanja`)));
+  await assertSucceeds(updateDoc(doc(kakak(), `families/${FAM}/categories/sys-belanja`),
+    { isArchived: true }));
+  await assertSucceeds(updateDoc(doc(kakak(), `families/${FAM}/categories/sys-sekolah`),
+    { isArchived: false }));
+  // Penanda bawaan/jenis tidak bisa diubah untuk mengakali hapus.
+  await assertFails(updateDoc(doc(kakak(), `families/${FAM}/categories/sys-belanja`),
+    { isSystem: false }));
+  await assertFails(updateDoc(doc(papa(), `families/${FAM}/categories/sys-belanja`),
+    { type: 'income' }));
+  // Custom boleh diarsipkan lalu dihapus permanen oleh anggota.
+  await assertSucceeds(updateDoc(doc(kakak(), `families/${FAM}/categories/hobi`),
+    { isArchived: true }));
+  await assertSucceeds(deleteDoc(doc(kakak(), `families/${FAM}/categories/hobi`)));
+  await assertFails(deleteDoc(doc(luar(), `families/${FAM}/categories/arisan`)));
 });
 
 test('undangan tidak bisa didaftar; hanya orang tua membuat, maks 3 hari', async () => {
@@ -536,7 +575,11 @@ test('peran bebas: banyak anggota sejenis, label bebas, isolasi keluarga', async
       openingBalance: 0, isActive: true,
     }));
   }
-  // Anggota biasa tidak menambah/menghapus; keluarga lain terisolasi.
+  // Anggota biasa hanya menambah profil anak; keluarga lain terisolasi.
+  await assertSucceeds(setDoc(doc(kakak(), `families/${FAM}/members/adek3`), {
+    name: 'Tiga', label: 'Adek', access: 'child', role: 'child',
+    color: '#9C5E10', userId: null, openingBalance: 0, isActive: true,
+  }));
   await assertFails(setDoc(doc(kakak(), `families/${FAM}/members/siluman2`), {
     name: 'X', label: 'Kakak', access: 'member', role: 'sibling',
     color: '#000000', userId: null, openingBalance: 0, isActive: true,
@@ -618,4 +661,54 @@ test('hapus anggota: pengelola saja, lepas akun, nonaktif riwayat utuh', async (
   await assertFails(updateDoc(doc(kakak(), 'users/uid-papa'), {
     familyId: null, memberId: null, role: null, access: null,
   }));
+});
+
+
+test('anggota biasa menghapus Adek: kosong permanen, berriwayat nonaktif', async () => {
+  const db = kakak();
+  // Undangan klaim Adek dibuat pengelola; Kakak tetap tidak bisa
+  // membuat kode klaim, tetapi bisa membatalkannya saat menghapus.
+  await assertSucceeds(setDoc(doc(papa(), `families/${FAM}/invites/CLAIM123`), {
+    familyId: FAM, role: 'sibling', access: 'member', label: 'Adek',
+    memberName: 'Adek', memberId: 'adek', isUsed: false,
+    createdBy: 'uid-papa',
+    expiredAt: Timestamp.fromMillis(Date.now() + 2 * day),
+  }));
+  await assertFails(setDoc(doc(db, `families/${FAM}/invites/CLAIM999`), {
+    familyId: FAM, role: 'sibling', access: 'member', label: 'Adek',
+    memberName: 'Adek', memberId: 'adek', isUsed: false,
+    createdBy: 'uid-kakak',
+    expiredAt: Timestamp.fromMillis(Date.now() + 2 * day),
+  }));
+  // Alur aplikasi berurutan: cabut bot, batalkan undangan profil
+  // anak, lalu nonaktifkan karena Adek punya transaksi.
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/waLinks/adek`),
+    { revoked: true }, { merge: true }));
+  const invites = await assertSucceeds(getDocs(query(
+    collection(db, `families/${FAM}/invites`),
+    where('memberId', '==', 'adek'))));
+  // Query aplikasi menyaring memberId; rules list di atas hanya
+  // membuka dokumen undangan profil anak untuk anggota biasa.
+  await assertFails(getDocs(collection(db, `families/${FAM}/invites`)));
+  assert.ok(invites.docs.some((d) => d.id === 'CLAIM123'));
+  await assertSucceeds(deleteDoc(doc(db, `families/${FAM}/invites/CLAIM123`)));
+  await assertSucceeds(updateDoc(doc(db, `families/${FAM}/members/adek`), {
+    isActive: false, userId: null,
+  }));
+  const member = await getDoc(doc(db, `families/${FAM}/members/adek`));
+  assert.equal(member.data().isActive, false);
+  const txSnap = await getDoc(doc(db, `families/${FAM}/transactions/tx-adek`));
+  assert.equal(txSnap.data().forMemberId, 'adek');
+  // Dewasa/admin dan keluarga lain tetap ditolak.
+  await assertFails(updateDoc(doc(db, `families/${FAM}/members/papa`), {
+    isActive: false, userId: null,
+  }));
+  await assertFails(deleteDoc(doc(db, `families/${FAM}/members/mama`)));
+  await assertFails(deleteDoc(doc(luar(), `families/${FAM}/members/adek`)));
+  // Profil anak kosong lain dihapus permanen oleh anggota biasa.
+  await assertSucceeds(setDoc(doc(db, `families/${FAM}/members/adek-kosong`), {
+    name: 'Kosong', label: 'Adek', access: 'child', role: 'child',
+    color: '#9C5E10', userId: null, openingBalance: 0, isActive: true,
+  }));
+  await assertSucceeds(deleteDoc(doc(db, `families/${FAM}/members/adek-kosong`)));
 });

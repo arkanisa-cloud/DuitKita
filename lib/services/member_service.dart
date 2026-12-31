@@ -7,8 +7,9 @@ import '../core/enums.dart'; // Import enums
 import '../models/member_model.dart';
 
 /// Service untuk CRUD member dalam keluarga.
-/// Tulis: nama/warna/arsip orang tua; saldo awal diri sendiri dan
-/// child. Semua ditegakkan Firestore Rules.
+/// Pengelola mengelola semua anggota; anggota biasa hanya menambah
+/// dan menghapus/menonaktifkan profil anak. Saldo awal diri sendiri
+/// dan child. Semua ditegakkan Firestore Rules.
 class MemberService {
   // Lazy agar service bisa dibuat di test tanpa Firebase terinisialisasi.
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
@@ -148,7 +149,15 @@ class MemberService {
     required MemberModel target,
     required String myMemberId,
     required int adminCount,
+    AccessLevel actorAccess = AccessLevel.admin,
   }) {
+    if (actorAccess == AccessLevel.member && !target.isChild) {
+      return 'Anggota hanya bisa menghapus profil anak. '
+          'Minta pengelola keluarga untuk anggota dewasa.';
+    }
+    if (actorAccess == AccessLevel.child) {
+      return 'Profil anak tidak bisa menghapus anggota.';
+    }
     if (target.id == myMemberId) {
       return 'Kamu tidak bisa menghapus dirimu sendiri dari sini.';
     }
@@ -181,11 +190,13 @@ class MemberService {
     required MemberModel target,
     required String myMemberId,
     required int adminCount,
+    AccessLevel actorAccess = AccessLevel.admin,
   }) async {
     final blocked = removeBlockReason(
       target: target,
       myMemberId: myMemberId,
       adminCount: adminCount,
+      actorAccess: actorAccess,
     );
     if (blocked != null) throw AppException(blocked);
     try {
@@ -197,10 +208,9 @@ class MemberService {
       // dokumen pengguna, batch besar melewati batas baca rules.
       // Urutan aman bila putus di tengah: bot mati dulu, akun
       // dilepas terakhir, dan proses bisa diulang.
-      await family.collection(FirestorePaths.waLinks).doc(target.id).set(
-        {'revoked': true},
-        SetOptions(merge: true),
-      );
+      await family.collection(FirestorePaths.waLinks).doc(target.id).set({
+        'revoked': true,
+      }, SetOptions(merge: true));
       final invites = await family
           .collection(FirestorePaths.invites)
           .where('memberId', isEqualTo: target.id)
@@ -209,10 +219,9 @@ class MemberService {
         await invite.reference.delete();
       }
       if (hasTx) {
-        await _membersCol(familyId).doc(target.id).update({
-          'isActive': false,
-          'userId': null,
-        });
+        await _membersCol(
+          familyId,
+        ).doc(target.id).update({'isActive': false, 'userId': null});
       } else {
         await _membersCol(familyId).doc(target.id).delete();
       }
@@ -245,10 +254,9 @@ class MemberService {
       final family = _firestore
           .collection(FirestorePaths.families)
           .doc(familyId);
-      await family.collection(FirestorePaths.waLinks).doc(target.id).set(
-        {'revoked': true},
-        SetOptions(merge: true),
-      );
+      await family.collection(FirestorePaths.waLinks).doc(target.id).set({
+        'revoked': true,
+      }, SetOptions(merge: true));
       await _membersCol(familyId).doc(target.id).update({
         'access': AccessLevel.child.name,
         'role': MemberRole.child.name,

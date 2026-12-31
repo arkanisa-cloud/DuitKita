@@ -78,9 +78,11 @@ function hasWord(text, word) {
 // memberNames: nama semua anggota keluarga. aliases: panggilan lain ke
 // nama anggota, mis. { adek: 'Fafa' } bila profil anak tidak bernama Adek.
 // customCategories: kategori buatan keluarga [{ id, name, type }],
-// dicocokkan dari namanya.
+// dicocokkan dari namanya. archivedCategoryIds: kategori yang
+// disembunyikan keluarga, tidak dipakai mencatat lagi.
 export function parseMessage(text, { senderName, memberNames = [],
-  aliases = {}, customCategories = [] } = {}) {
+  aliases = {}, customCategories = [], archivedCategoryIds = [] } = {}) {
+  const archived = new Set(archivedCategoryIds);
   const t = ` ${String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim()} `;
 
   const { amount, error } = parseAmount(t);
@@ -99,20 +101,22 @@ export function parseMessage(text, { senderName, memberNames = [],
 
   let category = null;
   const customs = [...customCategories]
-    .filter((c) => c.name && (c.type === 'income' || c.type === 'expense'))
+    .filter((c) => c.name && !archived.has(c.id) &&
+      (c.type === 'income' || c.type === 'expense'))
     .sort((a, b) => b.name.length - a.name.length);
   for (const c of customs) {
     if (hasWord(t, c.name.toLowerCase())) { category = c; break; }
   }
   if (!category) {
     for (const c of CATEGORIES) {
-      if (c.words.some((w) => hasWord(t, w))) { category = c; break; }
+      if (!archived.has(c.id) && c.words.some((w) => hasWord(t, w))) {
+        category = c; break;
+      }
     }
   }
-  if (!category && hasWord(t, 'lainnya') && explicit) {
+  if (!category && explicit && !archived.has(LAINNYA[explicit].id)) {
     category = LAINNYA[explicit];
   }
-  if (!category && explicit) category = LAINNYA[explicit];
   if (!category) {
     return { ok: false,
       reason: 'Kategori apa nihh?? Belanja, jajan, transport, ' +
@@ -120,7 +124,14 @@ export function parseMessage(text, { senderName, memberNames = [],
   }
 
   const type = explicit ?? category.type;
-  if (category.type !== type) category = LAINNYA[type];
+  if (category.type !== type) {
+    if (archived.has(LAINNYA[type].id)) {
+      return { ok: false,
+        reason: 'Kategori apa nihh?? Belanja, jajan, transport, ' +
+          'tagihan, gaji, atau uang saku?' };
+    }
+    category = LAINNYA[type];
+  }
 
   // Target: "untuk X" menang; selain itu nama anggota terakhir yang
   // disebut ("mama kasih uang saku adek" -> Adek); bawaan pengirim.

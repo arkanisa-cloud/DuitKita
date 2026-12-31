@@ -48,7 +48,7 @@ dipakai keluarga. Pencatatan lewat WhatsApp adalah fase 2.
 | Ubah/hapus transaksi | Milik sendiri + Adek | Milik sendiri + Adek | — |
 | Transfer | Dari diri sendiri ke siapa pun | Dari diri sendiri ke siapa pun | — |
 | Ubah saldo awal | Diri sendiri + Adek | Diri sendiri + Adek | — |
-| Kelola anggota & kode undangan | Ya | Tidak | — |
+| Kelola anggota & kode undangan | Ya | Profil anak saja; kode undangan tidak | — |
 | Kelola kategori | Ya | Ya | — |
 
 Tidak ada konsep transaksi pribadi. Nama anggota ditampilkan dengan
@@ -87,8 +87,10 @@ dan keluarga bisa menambah kategori custom bila belum ada di menu.
   Tagihan, Kesehatan, Lainnya.
 - Pemasukan: Gaji, Uang saku, Pemberian, Lainnya.
 
-Kategori yang sudah dipakai transaksi diarsipkan, bukan dihapus permanen,
-agar laporan lama tidak rusak.
+Kategori bawaan dan kategori yang sudah dipakai transaksi diarsipkan/
+disembunyikan, bukan dihapus permanen, agar laporan lama tidak rusak;
+kategori terarsip bisa dipulihkan. Hanya kategori buatan keluarga yang
+belum pernah dipakai yang dihapus permanen.
 
 ## 6. Ringkasan dan Laporan
 
@@ -111,3 +113,4 @@ agar laporan lama tidak rusak.
 WhatsApp/bot (fase 2), transaksi berulang dan pengingat, anggaran per
 kategori, transaksi pribadi.
 Versi 1.3.0 membuat peran anggota bebas: nama tampil, label hubungan bebas (Papa, Kakak, Suami, Anak kos, dan lain-lain), dan hak akses terpisah (pengelola keluarga, anggota, profil anak tanpa akun). Jumlah anggota tidak dibatasi pola Papa/Mama/Kakak/Adek; boleh banyak kakak, banyak adek, dan anggota lain. Profil anak yang sudah besar bisa naik menjadi anggota berakun lewat kode khusus profilnya tanpa kehilangan saldo dan riwayat, dan bisa dikembalikan menjadi profil anak. Pengelola bisa menghapus profil yang belum punya catatan, atau menonaktifkan anggota yang sudah punya riwayat (nama dan saldo historis tetap, bot dicabut, akun dilepas). Aturan catat sempit tetap: hanya diri sendiri dan profil anak; transfer dari diri sendiri ke siapa pun.
+ Versi 1.3.1 memperbaiki kategori bawaan yang kadang gagal dihapus (sekarang jujur disembunyikan/diarsipkan dan bisa dipulihkan; bot juga tidak memakai kategori terarsip) dan memberi anggota biasa hak menambah serta menghapus/menonaktifkan profil anak saja, tanpa hak atas anggota dewasa/admin atau kode klaim.

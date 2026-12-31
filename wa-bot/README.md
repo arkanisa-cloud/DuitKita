@@ -136,3 +136,5 @@ setiap container dibuat ulang. Tidak ada port yang dibuka.
   Transaksi hasil bot ditandai `source: "whatsapp"` dan keterangan
   berisi teks pesan aslinya.
 Bot memakai nama dan label anggota dari data (mis. Anak kos, Suami), alias adek/kakak mengikuti label, dan profil anak mana pun bisa disebut namanya. Anggota nonaktif/dihapus tidak dilayani. Saat start bot mengisi access/label data lama dari role/nama.
+
+Kategori yang diarsipkan/disembunyikan di aplikasi tidak dipakai parser maupun draft AI bot untuk catatan baru; riwayat lama tetap terbaca.
