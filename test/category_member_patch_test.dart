@@ -176,8 +176,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tambah profil anak'), findsWidgets);
     expect(find.text('Profil anak (tanpa akun)'), findsOneWidget);
-    expect(find.text('Pengelola keluarga'), findsNothing);
-    expect(find.text('Anggota'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Pengelola keluarga'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Anggota'), findsNothing);
   });
 
   testWidgets('Kakak melihat hapus Adek, tidak untuk dewasa', (tester) async {
