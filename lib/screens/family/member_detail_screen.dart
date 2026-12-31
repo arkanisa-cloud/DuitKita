@@ -695,9 +695,8 @@ class MemberDetailScreen extends ConsumerWidget {
       actorAccess: user.effectiveAccess ?? AccessLevel.member,
     );
     if (blocked != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(blocked)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(blocked)));
       return;
     }
     final confirmed = await showDialog<bool>(

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:duitkita/core/duit_theme.dart';
 import 'package:duitkita/core/enums.dart';
 import 'package:duitkita/models/category_model.dart';
@@ -12,6 +14,7 @@ import 'package:duitkita/screens/family/members_screen.dart';
 import 'package:duitkita/screens/settings/category_settings_screen.dart';
 import 'package:duitkita/services/category_service.dart';
 import 'package:duitkita/services/member_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +52,16 @@ class FakeCategoryService extends CategoryService {
 }
 
 void main() {
+  setUpAll(() async {
+    final loader = FontLoader('Inter')
+      ..addFont(
+        File(
+          'assets/fonts/Inter.ttf',
+        ).readAsBytes().then((b) => ByteData.sublistView(b)),
+      );
+    await loader.load();
+  });
+
   final members = [
     member('papa', 'Papa', AccessLevel.admin),
     member('kakak', 'Kakak', AccessLevel.member),
@@ -201,6 +214,10 @@ void main() {
     expect(find.text('Kategori bawaan'), findsWidgets);
     expect(find.text('Disembunyikan'), findsWidgets);
     expect(find.text('Pulihkan'), findsOneWidget);
+    await expectLater(
+      find.byType(CategorySettingsScreen),
+      matchesGoldenFile('goldens/kategori-arsip.png'),
+    );
     await tester.tap(find.byTooltip('Sembunyikan kategori bawaan'));
     await tester.pumpAndSettle();
     expect(find.text('Sembunyikan kategori bawaan?'), findsOneWidget);

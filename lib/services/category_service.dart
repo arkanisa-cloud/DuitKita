@@ -153,9 +153,9 @@ class CategoryService {
     required String categoryId,
   }) async {
     try {
-      await _categoriesCol(
-        familyId,
-      ).doc(categoryId).update({'isArchived': false});
+      await _categoriesCol(familyId)
+          .doc(categoryId)
+          .update({'isArchived': false});
     } on FirebaseException catch (e) {
       throw CategoryException(
         friendlyErrorMessage(

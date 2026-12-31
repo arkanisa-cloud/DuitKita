@@ -219,9 +219,9 @@ class MemberService {
         await invite.reference.delete();
       }
       if (hasTx) {
-        await _membersCol(
-          familyId,
-        ).doc(target.id).update({'isActive': false, 'userId': null});
+        await _membersCol(familyId)
+            .doc(target.id)
+            .update({'isActive': false, 'userId': null});
       } else {
         await _membersCol(familyId).doc(target.id).delete();
       }

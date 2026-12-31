@@ -296,9 +296,8 @@ class MembersScreen extends ConsumerWidget {
           );
       if (!context.mounted) return;
       if (access == AccessLevel.child) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$name ditambahkan.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$name ditambahkan.')));
         return;
       }
       // Anggota berakun: undangan terikat profil yang baru dibuat.
